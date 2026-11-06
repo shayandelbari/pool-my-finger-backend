@@ -1,0 +1,29 @@
+[project]
+name = "pool-my-finger-backend"
+version = "0.1.0"
+description = "Backend API for Pool My Finger, a Montreal public pool schedule finder"
+readme = "README.md"
+authors = [
+    { name = "shayan", email = "shayandelbari0@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.162.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# E/F: pycodestyle + pyflakes errors, I: import sorting, B: common bugs, UP: modern syntax
+select = ["E", "F", "I", "B", "UP"]
