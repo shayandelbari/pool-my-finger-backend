@@ -11,6 +11,7 @@ FastAPI backend for Pool My Finger, which helps people find free swim times at M
 ```bash
 uv sync                    # creates .venv and installs everything from uv.lock
 cp .env.example .env       # local settings
+uv run alembic upgrade head  # create or update the database tables
 uv run fastapi dev app/main.py
 ```
 
@@ -29,6 +30,18 @@ uv add <package>           # add a dependency
 uv add --dev <package>     # add a dev-only dependency
 ```
 
+### Database migrations
+
+Tables are managed with [Alembic](https://alembic.sqlalchemy.org/). After changing a model:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"  # writes migrations/versions/...
+uv run alembic upgrade head                                      # applies it
+uv run alembic check                                             # models and database match?
+```
+
+Read each generated migration before applying it; autogenerate can't detect everything (renames, for example).
+
 ## Project layout
 
 ```
@@ -37,5 +50,6 @@ app/
   core/config.py  # settings from environment variables / .env
   routers/        # one file per area of the API (health, pools, schedules, ...)
   models/         # Pydantic and database models
+migrations/       # Alembic database migrations
 tests/            # pytest tests
 ```
