@@ -66,6 +66,7 @@ app/
   routers/         # one file per API area (health.py, pools.py, ...)
   models/          # SQLModel tables and Pydantic schemas, one file per table
     _columns.py    # shared column helpers: utc_now(), string_enum()
+    llm/           # the LLM job queue and quota tables (shared by producers and the worker)
     scraper/       # the scraper's internal tables (never served by the API)
 migrations/        # Alembic: env.py, script.py.mako, versions/ (one file per migration)
 alembic.ini        # Alembic settings (the DB URL comes from app settings, not here)
@@ -91,9 +92,10 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   request models only for user-editable data. Scraper-owned tables get an `XImport`
   model instead and a `source_id` (the montreal.ca ID) so imports update existing rows.
   Import every new model module in `app/models/__init__.py`, or Alembic won't see it.
-- **Scraper internals** (`app/models/scraper/`): bookkeeping tables (targets, snapshots,
-  the LLM job queue, quota usage) are a single table class each, with no `XPublic`.
-  They are never exposed by the API; only the pool and schedule tables are.
+- **Internal tables** (`app/models/llm/`, `app/models/scraper/`): bookkeeping tables
+  (the LLM job queue, quota usage, scrape targets, page snapshots) are a single table
+  class each, with no `XPublic`. They are never exposed by the API; only the pool and
+  schedule tables are.
 - **Column types**: timestamps are `datetime` fields with UTC values from `utc_now()`
   (SQLModel stores them as timestamptz and rejects naive datetimes). Enums are
   `StrEnum`s stored as VARCHAR with `sa_type=string_enum(X)`, not native Postgres enums.
