@@ -51,6 +51,7 @@ app/
   routers/        # one file per area of the API (health, pools, schedules, ...)
   models/         # Pydantic and database models
     llm/          # the LLM job queue and quota tables
+    scraper/      # the scraper's internal tables
 migrations/       # Alembic database migrations
 tests/            # pytest tests
 ```
