@@ -41,6 +41,17 @@ uv run alembic check                                             # models and da
 ```
 
 Read each generated migration before applying it; autogenerate can't detect everything (renames, for example).
+Every model change is also recorded, with its reasoning, in [docs/model-changes.md](docs/model-changes.md).
+
+### Scraper
+
+The pools to watch are listed in `app/scraper/seeds/pools.json` (103 indoor and outdoor pools).
+montreal.ca's robots.txt doesn't allow bots on the pool listing, so the list is built from listing
+pages saved in a browser (`tests/fixtures/montreal/listing/`).
+
+```bash
+uv run python -m app.scraper discover   # make the scraper's targets match the seed list
+```
 
 ## Project layout
 
@@ -52,6 +63,8 @@ app/
   models/         # Pydantic and database models
     llm/          # the LLM job queue and quota tables
     scraper/      # the scraper's internal tables
+  scraper/        # the scraper (seed list, discovery, health)
 migrations/       # Alembic database migrations
-tests/            # pytest tests
+docs/             # model change log, UML diagram
+tests/            # pytest tests (saved montreal.ca pages in tests/fixtures/)
 ```

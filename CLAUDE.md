@@ -26,6 +26,10 @@ and the build order.
   component (`db`, `llm`, `scraper`, `api`), reviewed and committed on its own. Work that
   spans components is split into one commit per component, in dependency order. The owner reviews every change with `git diff` before committing, so keep
   the diff limited to the current feature: no unrelated edits, refactors or formatting.
+- **Every feature ships with tests**, in the same commit.
+- **Every model change is documented and reasoned** in `docs/model-changes.md`, in the
+  same commit as the change: what changed, why, the migration ID, and what it means for
+  existing data. Update `docs/uml.drawio` when the diagram is affected.
 - Don't commit; leave changes in the working tree for review.
 - **Do not create or edit gitignored files (such as `.env`) without asking first.**
   They don't show up in `git diff`, so changes there can't be reviewed.
@@ -52,6 +56,9 @@ uv run alembic upgrade head                          # apply migrations to the d
 uv run alembic revision --autogenerate -m "add pool" # new migration from model changes
 uv run alembic check                                 # fails if models and database differ
 uv run alembic upgrade head --sql                    # print the SQL only (no database needed)
+
+uv run python -m app.scraper discover                # make scrape targets match the seed list
+uv run python -m app.scraper build-seeds tests/fixtures/montreal/listing/*.html  # rebuild seeds
 ```
 
 Run lint, format and tests before considering a change done.
@@ -68,9 +75,14 @@ app/
     _columns.py    # shared column helpers: utc_now(), string_enum()
     llm/           # the LLM job queue and quota tables (shared by producers and the worker)
     scraper/       # the scraper's internal tables (never served by the API)
+  scraper/         # the scraper component (module map in its __init__.py)
+    seeds/pools.json  # the pool pages to watch (built from saved listing pages)
 migrations/        # Alembic: env.py, script.py.mako, versions/ (one file per migration)
 alembic.ini        # Alembic settings (the DB URL comes from app settings, not here)
+docs/              # model-changes.md (reasoned log of model changes), uml.drawio
 tests/             # pytest tests, mirror the app structure
+  conftest.py      # db_session fixture (rolled-back transaction)
+  fixtures/montreal/  # saved montreal.ca pages: listing/ and pools/ (HTML only)
 ```
 
 Flat `app/` layout, not a `src/` package: imports are `from app.x import y`.
@@ -87,6 +99,16 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   (Supabase "Connect > Session pooler" values). Keep the `DB_` prefix: plain `USER`
   clashes with the shell's `USER` variable.
 - **Routers**: create an `APIRouter` per area in `app/routers/`, include it in `app/main.py`.
+  Routes stay thin: read input, call a service function, return its result.
+- **Components** (`app/scraper/`, later `app/llm/`) are split so an admin panel can be
+  added without refactoring:
+  - `service.py`: the entry points. The CLI, API routes and a future admin panel all call
+    these, never the internals. They take a session and don't commit; the caller does.
+  - `store.py`: every database read and write of the component.
+  - Pure modules (parsing, planning, status rules): no database or network imports, so
+    they're unit-tested without a DB.
+  - Health: each component has a status function returning a Pydantic report, served by
+    `/health/<component>` (503 when degraded) and reusable by an admin panel.
 - **Models**: one file per table in `app/models/`: a `XBase` with shared fields, the
   `X` table (`table=True`), and `XPublic` for responses. Add `XCreate` / `XUpdate`
   request models only for user-editable data. Scraper-owned tables get an `XImport`
@@ -105,7 +127,10 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   changes (e.g. renames). Every migration that creates a table also runs
   `ALTER TABLE <name> ENABLE ROW LEVEL SECURITY` (see Security below).
 - **Tests**: tests that need a real database use the `requires_db` skip marker
-  in `tests/test_db.py`, so the suite passes without DB credentials.
+  in `tests/test_db.py`, so the suite passes without DB credentials. They take the
+  `db_session` fixture (`tests/conftest.py`): everything runs in a transaction that's
+  rolled back, so tests never leave data behind. Tests never use the network; pages come
+  from `tests/fixtures/`.
 - Type hints on all functions; ruff config is in pyproject.toml (line length 100).
 
 ## Security and data access

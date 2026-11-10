@@ -6,9 +6,9 @@ from app.models._columns import utc_now
 
 
 class ScrapeTarget(SQLModel, table=True):
-    """A montreal.ca pool page the scraper watches, found on the places listing.
+    """A montreal.ca pool page the scraper watches, from the seed list (seeds/pools.json).
 
-    Discovery creates these. The scheduler fetches every target whose next_check_at
+    Discovery creates these. The scheduler fetches every active target whose next_check_at
     has passed, and each run moves next_check_at forward (policy in ARCHITECTURE.md).
     """
 
@@ -21,8 +21,10 @@ class ScrapeTarget(SQLModel, table=True):
     url: str = Field(max_length=500)
     # Name shown on the listing page; only for logs, the real details come from the page.
     listing_title: str | None = Field(default=None, max_length=300)
-    # False once the page disappears from the listing (closed or removed pool).
-    is_listed: bool = True
+    # Whether the scraper keeps checking this page. False once the pool leaves the seed
+    # list or its page is gone (404/410). Never deleted: snapshots stay as history.
+    # Was is_listed; see docs/model-changes.md.
+    is_active: bool = True
 
     # New targets are due right away.
     next_check_at: datetime = Field(default_factory=utc_now, index=True)

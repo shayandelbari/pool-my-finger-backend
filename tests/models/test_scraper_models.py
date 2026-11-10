@@ -13,7 +13,7 @@ def test_new_target_is_due_right_away():
     target = make_target()
 
     assert target.next_check_at <= utc_now()
-    assert target.is_listed is True
+    assert target.is_active is True
     assert target.consecutive_failures == 0
 
 
