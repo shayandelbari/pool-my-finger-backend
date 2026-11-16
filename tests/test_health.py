@@ -4,6 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.db import get_session
+from app.llm.status import LlmHealth, QueueFacts
+from app.llm.status import build_health as build_llm_health
 from app.main import app
 from app.routers import health as health_router
 from app.scraper.status import ScraperHealth, TargetFacts, build_health
@@ -52,6 +54,34 @@ def test_scraper_health_is_503_with_problems_when_degraded(fake_scraper: list[Sc
     body = response.json()
     assert body["status"] == "degraded"
     assert body["problems"]
+
+
+@pytest.fixture
+def fake_llm(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[LlmHealth]]:
+    """Serve /health/llm from a canned report, without a database."""
+    reports: list[LlmHealth] = []
+    app.dependency_overrides[get_session] = lambda: None
+    monkeypatch.setattr(health_router, "llm_health", lambda session: reports[0])
+    yield reports
+    app.dependency_overrides.clear()
+
+
+def test_llm_health_is_200_when_nothing_is_wrong(fake_llm: list[LlmHealth]):
+    fake_llm.append(build_llm_health(QueueFacts(queued=4, succeeded=10)))
+
+    response = client.get("/health/llm")
+
+    assert response.status_code == 200
+    assert (response.json()["status"], response.json()["queued"]) == ("ok", 4)
+
+
+def test_llm_health_is_503_when_jobs_are_dead(fake_llm: list[LlmHealth]):
+    fake_llm.append(build_llm_health(QueueFacts(dead=1)))
+
+    response = client.get("/health/llm")
+
+    assert response.status_code == 503
+    assert response.json()["problems"] == ["1 jobs failed for good: see llm_job.last_error"]
 
 
 @requires_db

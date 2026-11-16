@@ -3,6 +3,8 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.db import SessionDep
+from app.llm.service import llm_health
+from app.llm.status import LlmHealth
 from app.scraper.service import scraper_health
 from app.scraper.status import ScraperHealth
 
@@ -35,6 +37,22 @@ def health_scraper(session: SessionDep, response: Response) -> ScraperHealth:
     the body always says what's wrong in `problems`.
     """
     report = scraper_health(session)
+    if report.status != "ok":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return report
+
+
+@router.get(
+    "/health/llm",
+    response_model=LlmHealth,
+    responses={503: {"model": LlmHealth, "description": "Jobs are stuck or have failed"}},
+)
+def health_llm(session: SessionDep, response: Response) -> LlmHealth:
+    """How is the model job queue doing: what's waiting, what failed, today's quota use.
+
+    Returns 503 when degraded (dead jobs, or jobs waiting for a budget with no API key).
+    """
+    report = llm_health(session)
     if report.status != "ok":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return report
