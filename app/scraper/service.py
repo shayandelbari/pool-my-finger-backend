@@ -5,6 +5,7 @@ the CLI commits, tests roll back, and an admin action could preview a change fir
 """
 
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
 from app.scraper import store
@@ -28,8 +29,14 @@ def scraper_health(session: Session, seed_file: SeedFile | None = None) -> Scrap
         seed_ids = {p.source_id for p in (seed_file or load_seed_file()).pools}
     except (OSError, ValidationError) as error:
         seed_ids = None
-        seed_error = type(error).__name__
-    facts = store.target_facts(session)
+        seed_error = type(error).__name__  # class only, so health never leaks file paths
+    database_error = None
+    try:
+        facts = store.target_facts(session)
+    except SQLAlchemyError as error:
+        # Only the error's class: health is public, and messages can hold connection details.
+        database_error = type(error).__name__
+        facts = store.TargetFacts(frozenset(), 0, 0, None)
     return build_health(
         seed_ids=seed_ids,
         seed_error=seed_error,
@@ -37,4 +44,5 @@ def scraper_health(session: Session, seed_file: SeedFile | None = None) -> Scrap
         inactive_count=facts.inactive_count,
         due_now=facts.due_now,
         last_checked_at=facts.last_checked_at,
+        database_error=database_error,
     )

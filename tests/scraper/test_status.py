@@ -59,3 +59,11 @@ def test_degraded_when_the_seed_file_is_broken():
 
 def test_problems_tell_you_what_to_run():
     assert "app.scraper discover" in health(active_ids={"a"}).problems[0]
+
+
+def test_degraded_when_the_database_cannot_be_read():
+    report = health(active_ids=set(), database_error="OperationalError")
+
+    assert report.status == "degraded"
+    assert report.in_sync is False
+    assert report.problems == ["database can't be read: OperationalError"]

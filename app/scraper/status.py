@@ -34,26 +34,34 @@ def build_health(
     inactive_count: int,
     due_now: int,
     last_checked_at: datetime | None,
+    database_error: str | None = None,
 ) -> ScraperHealth:
-    """Turn raw facts into a health report. seed_ids is None when the seed file failed."""
+    """Turn raw facts into a health report.
+
+    seed_ids is None when the seed file failed. database_error is set when the targets
+    couldn't be read; the report then says so instead of the endpoint crashing.
+    """
     problems: list[str] = []
+    if database_error is not None:
+        problems.append(f"database can't be read: {database_error}")
     if seed_ids is None:
         problems.append(f"seed list can't be read: {seed_error}")
         seed_ids = frozenset()
     missing = seed_ids - active_ids
     extra = active_ids - seed_ids
-    if missing:
-        problems.append(f"{len(missing)} seeded pools have no active target: {DISCOVER_HINT}")
-    if extra:
-        problems.append(f"{len(extra)} active targets aren't in the seed list: {DISCOVER_HINT}")
-    if not active_ids and not problems:
-        problems.append(f"no active targets: {DISCOVER_HINT}")
+    if database_error is None:
+        if missing:
+            problems.append(f"{len(missing)} seeded pools have no active target: {DISCOVER_HINT}")
+        if extra:
+            problems.append(f"{len(extra)} active targets aren't in the seed list: {DISCOVER_HINT}")
+        if not active_ids and not problems:
+            problems.append(f"no active targets: {DISCOVER_HINT}")
     return ScraperHealth(
         status="degraded" if problems else "ok",
         seeds=len(seed_ids),
         active_targets=len(active_ids),
         inactive_targets=inactive_count,
-        in_sync=bool(seed_ids) and not missing and not extra,
+        in_sync=database_error is None and bool(seed_ids) and not missing and not extra,
         due_now=due_now,
         last_checked_at=last_checked_at,
         problems=problems,
