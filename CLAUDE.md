@@ -40,6 +40,7 @@ and the build order.
 - FastAPI (`fastapi[standard]`), Pydantic, pydantic-settings
 - SQLModel (SQLAlchemy) + psycopg 3, connecting directly to Supabase Postgres
 - Alembic for database migrations
+- httpx for outgoing HTTP (montreal.ca, the Gemini REST API), beautifulsoup4 for HTML
 - pytest for tests, ruff for linting and formatting
 
 ## Commands
@@ -58,6 +59,10 @@ uv run alembic check                                 # fails if models and datab
 uv run alembic upgrade head --sql                    # print the SQL only (no database needed)
 
 uv run python -m app.scraper discover                # make scrape targets match the seed list
+uv run python -m app.scraper check --limit 5         # fetch + parse due pages (talks to montreal.ca)
+uv run python -m app.scraper import                  # copy changed pages into the catalog tables
+uv run python -m app.llm work --minutes 8            # run queued model jobs (needs a Gemini key)
+uv run python -m app.llm status                      # queue depth and today's quota use
 uv run python -m app.scraper build-seeds tests/fixtures/montreal/listing/*.html  # rebuild seeds
 ```
 
@@ -75,14 +80,17 @@ app/
     _columns.py    # shared column helpers: utc_now(), string_enum()
     llm/           # the LLM job queue and quota tables (shared by producers and the worker)
     scraper/       # the scraper's internal tables (never served by the API)
+  kinds.py         # wiring: imports each producer so its LLM job kinds get registered
   scraper/         # the scraper component (module map in its __init__.py)
     seeds/pools.json  # the pool pages to watch (built from saved listing pages)
+    parsing/       # pool page HTML -> ParsedPool (pure; one module per part of the page)
+  llm/             # the LLM worker component (module map in its __init__.py)
 migrations/        # Alembic: env.py, script.py.mako, versions/ (one file per migration)
 alembic.ini        # Alembic settings (the DB URL comes from app settings, not here)
 docs/              # model-changes.md (reasoned log of model changes), uml.drawio
 tests/             # pytest tests, mirror the app structure
-  conftest.py      # db_session fixture (rolled-back transaction)
-  fixtures/montreal/  # saved montreal.ca pages: listing/ and pools/ (HTML only)
+  conftest.py      # session (in-memory SQLite) and db_session (Postgres, rolled back)
+  fixtures/montreal/  # saved montreal.ca pages (listing/, pools/) and its robots.txt
 ```
 
 Flat `app/` layout, not a `src/` package: imports are `from app.x import y`.
@@ -109,6 +117,10 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
     they're unit-tested without a DB.
   - Health: each component has a status function returning a Pydantic report, served by
     `/health/<component>` (503 when degraded) and reusable by an admin panel.
+  - The one exception to "services don't commit" is the LLM worker (`app/llm/worker.py`):
+    a claim or quota reservation must be committed before the slow model call starts.
+  - `app/llm` never imports a producer. A producer registers its job kind in its own
+    module and gets one import line in `app/kinds.py`.
 - **Models**: one file per table in `app/models/`: a `XBase` with shared fields, the
   `X` table (`table=True`), and `XPublic` for responses. Add `XCreate` / `XUpdate`
   request models only for user-editable data. Scraper-owned tables get an `XImport`
@@ -126,11 +138,13 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   autogenerate a migration and read it before applying it: autogenerate misses some
   changes (e.g. renames). Every migration that creates a table also runs
   `ALTER TABLE <name> ENABLE ROW LEVEL SECURITY` (see Security below).
-- **Tests**: tests that need a real database use the `requires_db` skip marker
-  in `tests/test_db.py`, so the suite passes without DB credentials. They take the
-  `db_session` fixture (`tests/conftest.py`): everything runs in a transaction that's
-  rolled back, so tests never leave data behind. Tests never use the network; pages come
-  from `tests/fixtures/`.
+- **Tests**: database logic is tested with the `session` fixture (`tests/conftest.py`): a
+  fresh in-memory SQLite database with every table created, so these tests always run,
+  with no credentials. Use `db_session` plus the `requires_db` marker (`tests/test_db.py`)
+  only for what needs real Postgres (row locks, the migrations check); it runs in a
+  transaction that's rolled back. Tests never use the network: pages come from
+  `tests/fixtures/`, HTTP is faked with `httpx.MockTransport`, the model with `FakeClient`.
+  Pass `now` (and `clock` / `sleep`) into code that depends on time instead of patching it.
 - Type hints on all functions; ruff config is in pyproject.toml (line length 100).
 
 ## Security and data access
