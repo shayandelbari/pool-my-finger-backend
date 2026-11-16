@@ -1,7 +1,8 @@
 """The check step: fetch each due page, parse it, and record the version we saw.
 
-No model calls and no catalog writes here. The outcome of a check is a `page_snapshot`
-row (new, or an existing one seen again) and an updated `scrape_target`.
+The outcome of a check is a `page_snapshot` row (new, or an existing one seen again) and
+an updated `scrape_target`. No model calls here, and the only catalog write is confirming
+that a pool whose page didn't change is still current.
 """
 
 import gzip
@@ -15,7 +16,7 @@ from sqlmodel import Session
 
 from app.models._columns import utc_now
 from app.models.scraper import PageSnapshot, ScrapeTarget
-from app.scraper import store
+from app.scraper import catalog, store
 from app.scraper.http import FetchError, FetchResult, StopRun
 from app.scraper.parsing import PARSER_VERSION, ParsedPool, ParseError, parse_pool_page
 from app.scraper.policy import next_check_after_failure, next_check_after_success
@@ -106,7 +107,7 @@ def check_target(
         current.last_seen_at = now
         session.add(current)
         parsed = ParsedPool.model_validate(current.parsed)
-        return _succeeded(session, target, fetched, parsed, now, changed=False)
+        return _succeeded(session, target, fetched, parsed, current, now, changed=False)
     if fetched.status in (404, 410):
         target.is_active = False
         target.last_checked_at = now
@@ -145,7 +146,7 @@ def check_target(
         snapshot.parser_version = PARSER_VERSION
     session.add(snapshot)
     changed = target.last_content_hash != parsed.content_hash
-    return _succeeded(session, target, fetched, parsed, now, changed=changed)
+    return _succeeded(session, target, fetched, parsed, snapshot, now, changed=changed)
 
 
 def _succeeded(
@@ -153,6 +154,7 @@ def _succeeded(
     target: ScrapeTarget,
     fetched: FetchResult,
     parsed: ParsedPool,
+    snapshot: PageSnapshot,
     now: datetime,
     *,
     changed: bool,
@@ -169,6 +171,9 @@ def _succeeded(
     target.next_check_at = next_check_after_success(parsed, now)
     session.add(target)
     session.flush()
+    if snapshot.id is not None:
+        # If the catalog already holds this version, the pool was just confirmed current.
+        catalog.mark_verified(session, target.source_id, snapshot.id, now)
     detail = "; ".join(parsed.warnings)
     return CheckOutcome(target.source_id, "new_version" if changed else "unchanged", detail)
 

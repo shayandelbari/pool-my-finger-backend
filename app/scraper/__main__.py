@@ -67,6 +67,22 @@ def check(limit: int | None, minutes: float | None) -> int:
     return 0
 
 
+def import_(force: list[str]) -> int:
+    from sqlmodel import Session
+
+    from app.core.db import get_engine
+    from app.scraper.service import run_import
+
+    with Session(get_engine()) as session:
+        report = run_import(session, force=force)
+        session.commit()
+    for outcome in report.outcomes:
+        if outcome.result == "held":
+            print(f"HELD {outcome.source_id}: {outcome.detail}")
+    print(", ".join(f"{name}: {count}" for name, count in report.summary().items()))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.scraper")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -83,7 +99,20 @@ def main(argv: list[str] | None = None) -> int:
     check_parser.add_argument("--limit", type=int, help="check at most this many pages")
     check_parser.add_argument("--minutes", type=float, help="stop starting pages after this long")
 
+    import_parser = commands.add_parser(
+        "import", help="copy changed page versions into the pool and schedule tables"
+    )
+    import_parser.add_argument(
+        "--force",
+        nargs="+",
+        default=[],
+        metavar="SOURCE_ID",
+        help="import these pools even though their timetable shrank a lot",
+    )
+
     args = parser.parse_args(argv)
+    if args.command == "import":
+        return import_(args.force)
     if args.command == "build-seeds":
         return build_seeds(args.pages, args.output)
     if args.command == "check":

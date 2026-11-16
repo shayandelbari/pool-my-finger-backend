@@ -4,15 +4,16 @@ Each function takes a session and doesn't commit, so the caller controls the tra
 the CLI commits, tests roll back, and an admin action could preview a change first.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
-from app.scraper import checking, store
+from app.scraper import checking, importing, store
 from app.scraper.checking import CheckOutcome, CheckReport, PageFetcher
 from app.scraper.discovery import SyncPlan, plan_sync
+from app.scraper.importing import ImportReport
 from app.scraper.seeds import SeedFile, load_seed_file
 from app.scraper.status import ScraperHealth, TargetFacts, build_health
 
@@ -37,6 +38,14 @@ def run_check(
     return checking.check_due(
         session, client, limit=limit, time_budget=time_budget, after_each=after_each
     )
+
+
+def run_import(session: Session, *, force: Collection[str] = ()) -> ImportReport:
+    """Copy every changed page version into the catalog (see importing.py).
+
+    `force` names pools to import even though their timetable shrank a lot.
+    """
+    return importing.import_pending(session, force=force)
 
 
 def scraper_health(session: Session, seed_file: SeedFile | None = None) -> ScraperHealth:
