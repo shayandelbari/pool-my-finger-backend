@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlmodel import Session, select
 
+from app.models.llm import JobStatus, LlmJob
 from app.models.scraper import PageSnapshot
 from app.scraper import checking
 from app.scraper.checking import check_due
@@ -229,3 +230,26 @@ def test_parser_upgrade_forces_a_full_fetch_once(session: Session, monkeypatch):
     assert site.requests[-1][1] is None  # no validator: we want the body, to parse it again
     (snapshot,) = snapshots(session)
     assert snapshot.parser_version == checking.PARSER_VERSION
+
+
+def test_checking_a_page_queues_one_job_with_its_free_text(session: Session):
+    site = FakeSite()
+    site.serve(add_target(session, SLUG))
+
+    run(session, site)
+
+    (job,) = list(session.exec(select(LlmJob)).all())
+    assert (job.kind, job.budget, job.status) == ("extract_pool_notes", "scraper", JobStatus.QUEUED)
+    assert job.input["pool_name"] == "Piscine Père-Marquette"
+    assert job.input["today"] == "2026-11-16"
+    assert "undergoing renovations" in job.input["text"]
+    assert session.exec(select(PageSnapshot)).one().llm_job_id == job.id
+
+
+def test_page_with_an_alert_is_read_first(session: Session):
+    site = FakeSite()
+    site.serve(add_target(session, "parc-hartenstein-outdoor-swimming-pool"))
+
+    run(session, site)
+
+    assert list(session.exec(select(LlmJob)).all())[0].priority == 10

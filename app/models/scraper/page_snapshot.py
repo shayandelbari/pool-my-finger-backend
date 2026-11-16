@@ -45,12 +45,15 @@ class PageSnapshot(SQLModel, table=True):
     content: str = Field(sa_type=sa.Text)
     http_status: int
 
-    # The extraction job for this version. The snapshot points to the job, never the
-    # reverse (see ARCHITECTURE.md). Unique: one job per version, so the same content is
-    # never paid for twice. SET NULL: deleting old jobs keeps the snapshot.
+    # The model job that reads this version's free text. The snapshot points to the job,
+    # never the reverse (see ARCHITECTURE.md). Versions of a page with the same free text
+    # (same notes_hash) share one job, so the same text is never paid for twice.
+    # SET NULL: deleting old jobs keeps the snapshot.
     llm_job_id: int | None = Field(
-        default=None, foreign_key="llm_job.id", unique=True, ondelete="SET NULL"
+        default=None, foreign_key="llm_job.id", index=True, ondelete="SET NULL"
     )
+    # When the job's result was applied to the catalog for this version.
+    notes_imported_at: datetime | None = None
     # When this version's structured data was imported into the catalog.
     imported_at: datetime | None = None
     # Why the import was held back (failed validation); None when there's no problem.

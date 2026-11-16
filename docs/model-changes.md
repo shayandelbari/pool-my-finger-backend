@@ -9,6 +9,26 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-16: snapshots share notes jobs
+
+Component: `scraper` · Migration: `f025de0781b9`
+
+**What:** `page_snapshot.llm_job_id` loses its unique constraint (it keeps a plain index),
+and `page_snapshot.notes_imported_at` is added.
+
+**Why:** the constraint meant "one job per page version", from when a job read the whole
+page. A job now reads only the free text, and most new versions of a page change the
+timetable, not the text. Two versions with the same `notes_hash` must be able to point at
+the same job, or every new cancellation would cost a model call for text that was already
+read. "Never pay twice" is now enforced by looking up the `notes_hash` before queueing.
+
+`notes_imported_at` is separate from `imported_at` because the two happen at different
+times: the structured data is imported as soon as the page is parsed, the notes only
+after the worker has run the job (minutes or, when quota is short, a day later).
+
+**Effect:** none on existing rows (the table was empty). `tests/models` still checks that
+the snapshot points to the job and survives the job's deletion.
+
 ## 2026-11-16: snapshot pipeline columns
 
 Component: `scraper` · Migration: `4336dbd05bd7`

@@ -16,7 +16,7 @@ from sqlmodel import Session
 
 from app.models._columns import utc_now
 from app.models.scraper import PageSnapshot, ScrapeTarget
-from app.scraper import catalog, store
+from app.scraper import catalog, notes, store
 from app.scraper.http import FetchError, FetchResult, StopRun
 from app.scraper.parsing import PARSER_VERSION, ParsedPool, ParseError, parse_pool_page
 from app.scraper.policy import next_check_after_failure, next_check_after_success
@@ -145,6 +145,8 @@ def check_target(
         snapshot.last_seen_at = now
         snapshot.parser_version = PARSER_VERSION
     session.add(snapshot)
+    session.flush()
+    notes.ensure_job(session, snapshot, parsed, now)  # queued only if the text is new
     changed = target.last_content_hash != parsed.content_hash
     return _succeeded(session, target, fetched, parsed, snapshot, now, changed=changed)
 
