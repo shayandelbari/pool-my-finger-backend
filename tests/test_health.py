@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.core.db import get_session
 from app.main import app
 from app.routers import health as health_router
-from app.scraper.status import ScraperHealth, build_health
+from app.scraper.status import ScraperHealth, TargetFacts, build_health
 from tests.test_db import requires_db
 
 client = TestClient(app)
@@ -30,14 +30,7 @@ def fake_scraper(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[ScraperHealth
 
 
 def report(active_ids: set[str]) -> ScraperHealth:
-    return build_health(
-        seed_ids={"a", "b"},
-        seed_error=None,
-        active_ids=active_ids,
-        inactive_count=0,
-        due_now=0,
-        last_checked_at=None,
-    )
+    return build_health(seed_ids={"a", "b"}, facts=TargetFacts(active_ids=frozenset(active_ids)))
 
 
 def test_scraper_health_is_200_when_in_sync(fake_scraper: list[ScraperHealth]):

@@ -9,6 +9,36 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-16: snapshot pipeline columns
+
+Component: `scraper` · Migration: `4336dbd05bd7`
+
+**What:** `page_snapshot` gains `raw_html`, `parsed`, `parser_version`, `data_hash`,
+`notes_hash` and `import_error`. `scrape_target` gains `last_error`. The meaning of two
+existing columns is narrowed: `content_hash` now identifies a version by its *parsed*
+content, and `content` holds only the free text a model reads.
+
+**Why:**
+
+- `raw_html` (gzip): the data goal is "traceable". With the page itself stored, any
+  catalog value can be checked against its source, and old pages can be parsed again
+  when the parser improves, without fetching them again.
+- `parsed` + `parser_version`: the import step reads the parser's output from here
+  instead of parsing twice, and the version shows which rows older rules produced.
+- `data_hash` / `notes_hash`: two fingerprints, because the two kinds of change cost
+  different things. A new cancellation changes only the data (re-import, free). A
+  reworded description changes only the notes (one model call).
+- `content_hash` over parsed content, not page text: every page says "Opened today
+  7:00 am" or "Closed today", so a hash of the text would call all 103 pages changed
+  every single day.
+- `import_error`: a version that fails validation is held instead of imported. Storing
+  the reason lets health report it, and stops the import from retrying it every run.
+- `scrape_target.last_error`: `consecutive_failures` says a page is failing; this says why.
+
+**Effect:** the new `page_snapshot` columns are required with no default. That is safe
+only because the table was empty (checked on the shared database before writing the
+migration). `import_error` and `last_error` are optional and start empty.
+
 ## 2026-11-11: catalog and account tables created
 
 Component: `api` · Migration: `6c113802097f` · Author: Edward (logged after the merge;

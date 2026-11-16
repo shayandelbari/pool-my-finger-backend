@@ -28,6 +28,45 @@ def discover() -> int:
     return 0
 
 
+def check(limit: int | None, minutes: float | None) -> int:
+    from sqlmodel import Session
+
+    from app.core.config import get_settings
+    from app.core.db import get_engine
+    from app.scraper.http import PoliteClient
+    from app.scraper.service import run_check
+
+    settings = get_settings()
+    with (
+        Session(get_engine()) as session,
+        PoliteClient(
+            user_agent=settings.scraper_user_agent,
+            min_interval=settings.scraper_min_interval_seconds,
+            timeout=settings.scraper_timeout_seconds,
+        ) as client,
+    ):
+
+        def save(outcome: object) -> None:
+            session.commit()  # after every page, so a crash loses one page at most
+            print(outcome)
+
+        report = run_check(
+            session,
+            client,
+            limit=limit,
+            time_budget=minutes * 60 if minutes else None,
+            after_each=save,
+        )
+        session.commit()
+    print(", ".join(f"{name}: {count}" for name, count in report.summary().items()))
+    if report.out_of_time:
+        print("stopped: out of time, the rest stay due for the next run")
+    if report.stopped:
+        print(f"STOPPED EARLY: {report.stopped}", file=sys.stderr)
+        return 2  # non-zero, so a scheduled run shows up as failed
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.scraper")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -40,9 +79,15 @@ def main(argv: list[str] | None = None) -> int:
 
     commands.add_parser("discover", help="make the scrape targets match the seed list")
 
+    check_parser = commands.add_parser("check", help="fetch and parse every due page")
+    check_parser.add_argument("--limit", type=int, help="check at most this many pages")
+    check_parser.add_argument("--minutes", type=float, help="stop starting pages after this long")
+
     args = parser.parse_args(argv)
     if args.command == "build-seeds":
         return build_seeds(args.pages, args.output)
+    if args.command == "check":
+        return check(args.limit, args.minutes)
     return discover()
 
 

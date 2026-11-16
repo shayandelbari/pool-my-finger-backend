@@ -1,13 +1,13 @@
 """Every database read and write the scraper does. Nothing here commits: callers decide."""
 
-from dataclasses import dataclass
 from datetime import datetime
 
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from app.models._columns import utc_now
-from app.models.scraper import ScrapeTarget
+from app.models.scraper import PageSnapshot, ScrapeTarget
 from app.scraper.discovery import SyncPlan, TargetState
+from app.scraper.status import FAILING_AFTER, STALE_AFTER, TargetFacts
 
 
 def target_states(session: Session) -> list[TargetState]:
@@ -43,23 +43,56 @@ def apply_sync(session: Session, plan: SyncPlan) -> None:
     session.flush()
 
 
-@dataclass(frozen=True)
-class TargetFacts:
-    active_ids: frozenset[str]
-    inactive_count: int
-    due_now: int
-    last_checked_at: datetime | None
-
-
 def target_facts(session: Session, now: datetime | None = None) -> TargetFacts:
-    """The facts the health check needs. A few hundred rows at most, so one query is fine."""
+    """The facts the health check needs. About a hundred rows, so loading them all is fine."""
     now = now or utc_now()
     targets = session.exec(select(ScrapeTarget)).all()
     active = [t for t in targets if t.is_active]
     checked = [t.last_checked_at for t in targets if t.last_checked_at is not None]
+    held = session.exec(
+        select(func.count())
+        .select_from(ScrapeTarget)
+        .join(
+            PageSnapshot,
+            (col(PageSnapshot.target_id) == col(ScrapeTarget.id))
+            & (col(PageSnapshot.content_hash) == col(ScrapeTarget.last_content_hash)),
+        )
+        .where(col(ScrapeTarget.is_active), col(PageSnapshot.import_error).is_not(None))
+    ).one()
     return TargetFacts(
         active_ids=frozenset(t.source_id for t in active),
         inactive_count=len(targets) - len(active),
         due_now=sum(1 for t in active if t.next_check_at <= now),
+        never_checked=sum(1 for t in active if t.last_checked_at is None),
+        stale=sum(1 for t in active if t.last_checked_at and t.last_checked_at < now - STALE_AFTER),
+        failing=sum(1 for t in active if t.consecutive_failures >= FAILING_AFTER),
+        held_imports=held,
         last_checked_at=max(checked, default=None),
     )
+
+
+def due_targets(session: Session, now: datetime, limit: int | None = None) -> list[ScrapeTarget]:
+    """Active targets whose check time has passed, the most overdue first."""
+    query = (
+        select(ScrapeTarget)
+        .where(col(ScrapeTarget.is_active), col(ScrapeTarget.next_check_at) <= now)
+        .order_by(col(ScrapeTarget.next_check_at), col(ScrapeTarget.id))
+    )
+    if limit is not None:
+        query = query.limit(limit)
+    return list(session.exec(query).all())
+
+
+def find_snapshot(session: Session, target_id: int, content_hash: str) -> PageSnapshot | None:
+    return session.exec(
+        select(PageSnapshot).where(
+            PageSnapshot.target_id == target_id, PageSnapshot.content_hash == content_hash
+        )
+    ).first()
+
+
+def current_snapshot(session: Session, target: ScrapeTarget) -> PageSnapshot | None:
+    """The version of the page seen at the target's last successful check."""
+    if target.id is None or target.last_content_hash is None:
+        return None
+    return find_snapshot(session, target.id, target.last_content_hash)

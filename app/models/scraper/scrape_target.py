@@ -1,5 +1,6 @@
 from datetime import datetime
 
+import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
 
 from app.models._columns import utc_now
@@ -30,13 +31,16 @@ class ScrapeTarget(SQLModel, table=True):
     last_checked_at: datetime | None = None
     # When the page's content last changed (not just when it was fetched).
     last_changed_at: datetime | None = None
-    # sha256 of the cleaned page text: a match means no model call is needed.
+    # content_hash of the version seen at the last successful check (see PageSnapshot).
     last_content_hash: str | None = Field(default=None, max_length=64)
     # HTTP validators for conditional requests (If-None-Match / If-Modified-Since).
     etag: str | None = Field(default=None, max_length=200)
     last_modified: str | None = Field(default=None, max_length=100)
     # Reset to 0 on success; used to back off from pages that keep failing.
     consecutive_failures: int = 0
+    # What went wrong at the last check, for health and a future admin panel.
+    # None after a successful check.
+    last_error: str | None = Field(default=None, sa_type=sa.Text)
 
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now, sa_column_kwargs={"onupdate": utc_now})

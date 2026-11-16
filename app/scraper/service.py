@@ -4,14 +4,17 @@ Each function takes a session and doesn't commit, so the caller controls the tra
 the CLI commits, tests roll back, and an admin action could preview a change first.
 """
 
+from collections.abc import Callable
+
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
-from app.scraper import store
+from app.scraper import checking, store
+from app.scraper.checking import CheckOutcome, CheckReport, PageFetcher
 from app.scraper.discovery import SyncPlan, plan_sync
 from app.scraper.seeds import SeedFile, load_seed_file
-from app.scraper.status import ScraperHealth, build_health
+from app.scraper.status import ScraperHealth, TargetFacts, build_health
 
 
 def run_discover(session: Session, seed_file: SeedFile | None = None) -> SyncPlan:
@@ -22,27 +25,35 @@ def run_discover(session: Session, seed_file: SeedFile | None = None) -> SyncPla
     return plan
 
 
+def run_check(
+    session: Session,
+    client: PageFetcher,
+    *,
+    limit: int | None = None,
+    time_budget: float | None = None,
+    after_each: Callable[[CheckOutcome], None] | None = None,
+) -> CheckReport:
+    """Fetch and parse every due page, recording the version seen (see checking.py)."""
+    return checking.check_due(
+        session, client, limit=limit, time_budget=time_budget, after_each=after_each
+    )
+
+
 def scraper_health(session: Session, seed_file: SeedFile | None = None) -> ScraperHealth:
     seed_ids: set[str] | None
-    seed_error = None
+    facts: TargetFacts | None
+    seed_error = database_error = None
     try:
         seed_ids = {p.source_id for p in (seed_file or load_seed_file()).pools}
     except (OSError, ValidationError) as error:
         seed_ids = None
         seed_error = type(error).__name__  # class only, so health never leaks file paths
-    database_error = None
     try:
         facts = store.target_facts(session)
     except SQLAlchemyError as error:
-        # Only the error's class: health is public, and messages can hold connection details.
+        facts = None
+        # Class only: health is public, and messages can hold connection details.
         database_error = type(error).__name__
-        facts = store.TargetFacts(frozenset(), 0, 0, None)
     return build_health(
-        seed_ids=seed_ids,
-        seed_error=seed_error,
-        active_ids=facts.active_ids,
-        inactive_count=facts.inactive_count,
-        due_now=facts.due_now,
-        last_checked_at=facts.last_checked_at,
-        database_error=database_error,
+        seed_ids=seed_ids, seed_error=seed_error, facts=facts, database_error=database_error
     )
