@@ -25,6 +25,8 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Lets two folders each have a test_status.py (pytest's default mode needs unique names).
+addopts = ["--import-mode=importlib"]
 
 [tool.ruff]
 line-length = 100
