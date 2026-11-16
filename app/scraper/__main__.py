@@ -79,6 +79,8 @@ def import_(force: list[str]) -> int:
     for outcome in report.outcomes:
         if outcome.result == "held":
             print(f"HELD {outcome.source_id}: {outcome.detail}")
+    for dropped in report.notes_dropped:
+        print(f"DROPPED {dropped}")
     print(", ".join(f"{name}: {count}" for name, count in report.summary().items()))
     return 0
 

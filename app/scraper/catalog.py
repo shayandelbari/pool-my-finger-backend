@@ -5,18 +5,22 @@ by row: a period the city deleted can't linger. Callers wrap this in a savepoint
 app never sees a half-written pool.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import delete, update
 from sqlmodel import Session, col, func, select
 
 from app.models.pool import (
     Access,
+    Audience,
     ClosureSource,
+    NoteKind,
     OpeningHours,
     OpeningHoursImport,
     Pool,
     PoolImport,
+    PoolNote,
+    PoolNoteImport,
     PoolType,
     Region,
     SlotSource,
@@ -25,6 +29,7 @@ from app.models.pool import (
     SwimSlot,
     SwimSlotImport,
 )
+from app.scraper.notes import PoolNotes
 from app.scraper.parsing import ParsedPool
 
 # Used when a page's breadcrumb doesn't name its type.
@@ -124,6 +129,82 @@ def write_pool(session: Session, parsed: ParsedPool, snapshot_id: int, now: date
             session.add(SwimSlot.model_validate(row))
     session.flush()
     return pool
+
+
+LANE_LABEL = "Lane swimming (from the page's description)"
+
+
+def write_notes(
+    session: Session, pool: Pool, notes: PoolNotes, review: list[str], job_id: int, today: date
+) -> None:
+    """Apply what a model read in the page's free text, already checked against the page.
+
+    Replaces everything an earlier reading produced for this pool. `review` lists what the
+    check dropped or found odd; it turns the lane note into one a person should look at.
+    """
+    assert pool.id is not None
+    periods = select(SwimPeriod.id).where(SwimPeriod.pool_id == pool.id)
+    session.exec(delete(PoolNote).where(col(PoolNote.pool_id) == pool.id))  # type: ignore[call-overload]
+    session.exec(  # type: ignore[call-overload]
+        delete(SwimSlot).where(
+            col(SwimSlot.period_id).in_(periods), col(SwimSlot.source) == SlotSource.LLM
+        )
+    )
+
+    pool.access = notes.access
+    pool.fees_note = notes.fees_quote
+    pool.external_schedule_url = notes.external_schedule_url
+    if pool.closure_source is not ClosureSource.PAGE_ALERT:  # the page's own alert wins
+        pool.closure_notice = notes.closure_quote
+        pool.closure_source = ClosureSource.DESCRIPTION if notes.closure_quote else None
+    session.add(pool)
+
+    def add_note(kind: NoteKind, text: str, language: str = "en", **flags: bool) -> None:
+        row = PoolNoteImport(
+            pool_id=pool.id, kind=kind, text=text, language=language, llm_job_id=job_id, **flags
+        )
+        session.add(PoolNote.model_validate(row))
+
+    for note in notes.notes:
+        add_note(
+            note.kind,
+            note.quote,
+            note.language,
+            possibly_stale=note.possibly_stale,
+            needs_review=note.needs_review,
+        )
+
+    period = _period_for_lanes(session, pool.id, today)
+    lane_problems = [problem for problem in review if problem.startswith("lane slot")]
+    if notes.lane_slots and period is not None:
+        for slot in notes.lane_slots:
+            row = SwimSlotImport(
+                period_id=period.id,
+                weekday=slot.weekday,
+                start_time=slot.start_time,
+                end_time=slot.end_time,
+                audience=Audience.LANE_SWIMMING,
+                audience_label=LANE_LABEL,
+                lane_count=slot.lane_count,
+                source=SlotSource.LLM,
+            )
+            session.add(SwimSlot.model_validate(row))
+    if notes.lane_slots and (period is None or lane_problems):
+        # Lane times with no timetable to attach them to, or times the page itself gets
+        # wrong (a day listed twice): keep the page's words and ask a person to look.
+        quotes = list(dict.fromkeys(slot.quote for slot in notes.lane_slots))
+        add_note(NoteKind.LANES, "\n".join(quotes), needs_review=True)
+    session.flush()
+
+
+def _period_for_lanes(session: Session, pool_id: int, today: date) -> SwimPeriod | None:
+    """The timetable lane times belong to: the one running today, else the next to start."""
+    periods = session.exec(
+        select(SwimPeriod).where(SwimPeriod.pool_id == pool_id).order_by(col(SwimPeriod.valid_from))
+    ).all()
+    running = [p for p in periods if p.valid_from <= today <= (p.valid_until or date.max)]
+    upcoming = [p for p in periods if p.valid_from > today]
+    return (running or upcoming or [None])[0]
 
 
 def _clear_schedule(session: Session, pool_id: int) -> None:

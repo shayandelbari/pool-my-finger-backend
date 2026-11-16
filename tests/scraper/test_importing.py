@@ -123,7 +123,9 @@ def test_nothing_to_do_when_the_page_did_not_change(session: Session):
 
     report = sync(session, site, when=tomorrow)
 
-    assert report.summary() == {"imported": 0, "held": 0, "still_held": 0, "up_to_date": 1}
+    assert report.summary() == {
+        "imported": 0, "held": 0, "still_held": 0, "up_to_date": 1, "notes_applied": 0,
+    }  # fmt: skip
     session.refresh(pool)
     assert pool.last_verified_at == tomorrow  # checked again, so verified again
     assert pool.updated_at < tomorrow  # ...but not changed
@@ -174,7 +176,9 @@ def test_page_that_lost_its_timetable_is_held_and_the_old_data_stays(session: Se
     assert target_snapshot.imported_at is None
 
     again = sync(session, site, when=NOW + timedelta(days=2))
-    assert again.summary() == {"imported": 0, "held": 0, "still_held": 1, "up_to_date": 0}
+    assert again.summary() == {
+        "imported": 0, "held": 0, "still_held": 1, "up_to_date": 0, "notes_applied": 0,
+    }  # fmt: skip
 
     forced = import_pending(session, force=[MARQUETTE], now=NOW + timedelta(days=2))
     assert forced.summary()["imported"] == 1
