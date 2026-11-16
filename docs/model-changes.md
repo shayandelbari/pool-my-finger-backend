@@ -7,11 +7,28 @@ Newest first. Also update `docs/uml.drawio` when the change shows up in the diag
 Entry format: date, title, component and migration, then **What**, **Why** and anything
 a reader of the data needs to know (**Effect**).
 
-The catalog tables (`region`, `pool`, `opening_hours`, `swim_period`, `swim_slot`,
-`pool_note`) are planned but not built. Their design and its reasons are in ARCHITECTURE.md
-("Catalog data model") and `docs/uml.drawio` (v6); each gets an entry here when it's built.
-
 ---
+
+## 2026-11-11: catalog and account tables created
+
+Component: `api` · Migration: `6c113802097f` · Author: Edward (logged after the merge;
+this file didn't exist on his branch)
+
+**What:** the catalog the API serves (`region`, `pool_type`, `pool`, `opening_hours`,
+`swim_period`, `swim_slot`, `pool_note`) and the account tables (`profile`,
+`user_schedule`).
+
+**Why:** the catalog follows the design in ARCHITECTURE.md ("Catalog data model"): facts
+from the page, the raw label next to each parsed value, and a pointer from every row to
+the `page_snapshot` (or `llm_job`) it came from. Children are deleted with their pool;
+regions, types, snapshots and jobs can't be deleted from under a row that uses them
+(`RESTRICT`). `profile.id` is the Supabase Auth user id, with no foreign key because the
+`auth` schema belongs to Supabase.
+
+**Effect:** nothing seeds `region` or `pool_type`; the scraper's import creates those rows
+from the codes on each page. Open points from review: `profile.avatar_url` is required
+(a new user has none), `pool_note.llm_job_id` blocks deleting old jobs, and a pool can't
+be marked as retired.
 
 ## 2026-11-09: `scrape_target.is_listed` renamed to `is_active`
 
