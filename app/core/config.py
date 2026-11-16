@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     db_user: str = ""
     db_password: SecretStr = SecretStr("")
 
+    # How the scraper introduces itself to montreal.ca, and how slowly it goes.
+    scraper_user_agent: str = (
+        "PoolMyFinger/0.1 (+https://github.com/shayandelbari/pool-my-finger-backend)"
+    )
+    scraper_min_interval_seconds: float = 3.0
+    scraper_timeout_seconds: float = 20.0
+
     @property
     def database_configured(self) -> bool:
         return bool(self.db_host and self.db_user and self.db_password.get_secret_value())
