@@ -54,8 +54,12 @@ listing.** Pool pages (`/en/places/<slug>`) have no query and are allowed. There
 sitemap yet (robots.txt says one is pending).
 
 - The HTTP client checks robots.txt before every request, so a future rule change stops the
-  scraper on its own. Python's `urllib.robotparser` doesn't support `*` wildcards; use a
-  parser that does (e.g. `protego`).
+  scraper on its own. Python's `urllib.robotparser` doesn't support `*` wildcards, so
+  `app/scraper/robots.py` is a small matcher that does (RFC 9309: longest rule wins),
+  tested against the site's real robots.txt.
+- A robots.txt refusal, an unreadable robots.txt or a 429 stops the whole run with a
+  non-zero exit code. Redirects are reported, not followed: a moved page means the seed
+  list needs a person to update it.
 - Honest User-Agent: `PoolMyFinger/<version> (+https://github.com/shayandelbari/pool-my-finger-backend)`.
 - Polite pace: one request every few seconds, conditional requests (ETag / Last-Modified).
 
@@ -151,25 +155,49 @@ The `llm_job` table is the only thing producers and the worker share.
 
 ### Job kinds
 
-The worker is generic, but each kind needs its own prompt, model chain and response
-schema. A registry in code maps `kind → (prompt builder, models to try, response schema)`.
-Producers define their kinds; a small wiring module (`app/kinds.py`) imports them so the
-worker can find them, and `app/llm` never imports a producer.
+The worker is generic, but each kind needs its own prompt, response schema and
+(optionally) model chain. A registry (`app/llm/kinds.py`) maps
+`kind → (prompt builder, response model, models to try)`. Producers register their kinds
+when their module is imported; `app/kinds.py` lists those modules, so `app/llm` never
+imports a producer.
 
-- `extract_pool_notes` (scraper): free-text sections → closure notice, access and fees,
-  external schedule URL, lane availability, flagged notes.
+- `extract_pool_notes` (scraper, `app/scraper/notes.py`): free-text sections → closure
+  quote, access and fees, external schedule URL, lane times, other notes.
 - `generate_plan` (plan feature, later).
 
 The same prompt builder renders the prompt for the worker and for the user-facing
 preview (see Privacy), so what the user sees is exactly what gets sent.
 
+### How a job runs
+
+`worker.run_job` takes a claimed job and:
+
+1. builds the prompt (an unknown kind or unusable input buries the job);
+2. reserves one request on the first model in the chain that has quota left today;
+3. calls the model. The Gemini client uses the REST API directly with `httpx`: one
+   endpoint, no SDK dependency, and every failure path is testable with a fake transport.
+   The request asks for JSON; the schema itself is in the prompt;
+4. validates the answer against the kind's response model and stores it in `result`.
+
+What happens on failure depends on whose fault it is:
+
+| Situation | What the worker does |
+|---|---|
+| Answer in the wrong shape, timeout, 5xx | Retry later (uses an attempt). Each retry starts one model further up the chain. |
+| Bad request, blocked answer | Bury the job (`dead`). |
+| 429 from the API | Block that model for this budget (until the daily reset, or the time the API gave) and try the next model. |
+| No quota left, no API key, bad key or model name | Put the job back **without** using an attempt, and pause that budget for the rest of the batch. |
+
+The worker commits as it goes (after a claim, after a reservation, after the outcome):
+those must be visible to other workers before a slow model call starts.
+
 ### Validation is split
 
-- **The worker checks shape**: valid JSON matching the kind's schema. On failure it
-  retries (cheap, invisible to producers).
-- **The producer checks meaning**: e.g. lane times fall inside the pool's swim periods,
-  a closure notice quotes the source text. On failure the producer can queue a new job
-  asking for a stronger model, or flag it for review.
+- **The worker checks shape**: valid JSON matching the kind's response model.
+- **The producer checks meaning.** For pool notes, every claim comes with a quote copied
+  from the page; `notes.check_meaning` drops any claim whose quote isn't in the page
+  text, any schedule link that isn't on the page, and impossible or repeated lane slots.
+  This is the defence against an invented fact. Dates never come from the model.
 
 ## Quota
 
@@ -181,35 +209,50 @@ America/Los_Angeles because Gemini's daily limits reset at midnight Pacific time
   No row back means the budget is spent: the job waits in the queue.
 - A rate-limit error (429) sets `blocked_until`, and the job is re-queued with a later
   `not_before`. Nothing is lost; it runs when quota is back.
-- Limits live in settings, not code, because Google changes them.
-- Each budget maps to its own Google project and API key (`scraper`, `plans`), since
-  Gemini rate limits apply per project.
+- Limits and model names live in settings (`LLM_MODELS`, `LLM_DAILY_REQUESTS`), not code,
+  because Google changes them. The defaults are guesses: check AI Studio for the real ones.
+- Each budget maps to its own Google project and API key (`GEMINI_API_KEY_SCRAPER`,
+  `GEMINI_API_KEY_PLANS`), since Gemini rate limits apply per project. A budget without
+  a key keeps its jobs queued.
 
 ## Flows
 
-### Scraper (batch, hourly)
+### Scraper (batch)
 
-1. **Seed**: load `seeds/pools.json` into `scrape_target` (new targets are due right away).
-2. **Schedule**: select active targets whose `next_check_at` has passed.
-3. **Fetch**: polite request (robots.txt, User-Agent, rate limit, conditional request).
-   404/410 marks the target inactive.
-4. **Parse**: the page parser turns the HTML into a typed `ParsedPool` (JSON-LD details,
-   opening hours, activity periods and slots, status alert, free-text sections). Pure
-   code, no model.
-5. **Two fingerprints** (sha256), so nothing changes because the page said "Opened today":
-   - **data fingerprint** over the parsed structured data. Changed → import again.
-   - **notes fingerprint** over the free-text sections. Changed → queue an
-     `extract_pool_notes` job (`budget = scraper`).
-   A new combination creates a `page_snapshot` (with the raw HTML); an identical one only
-   updates `last_seen_at`.
-6. **Import**: replace that pool's catalog rows in one transaction from the newest
-   snapshot (structured data right away; notes once their job has succeeded), validate
-   meaning, set `pool.last_verified_at` and `next_check_at`.
+Three commands, each safe to run again at any time (`python -m app.scraper ...`):
 
-GitHub Actions: the scraper workflow runs on a cron schedule; the worker workflow uses
-the `workflow_run` trigger so it starts as soon as a scraper run finishes. The repo is
-public, so Actions minutes are free. Each run has a time budget, a `concurrency` group
-so runs never overlap, and `workflow_dispatch` for manual runs. The regular database
+1. **`discover`**: load `seeds/pools.json` into `scrape_target` (new targets are due at once).
+2. **`check`**: for every active target whose `next_check_at` has passed:
+   - **Fetch** politely (robots.txt, User-Agent, pacing, conditional request). 404/410
+     marks the target inactive; other failures are recorded and retried with a growing wait.
+   - **Parse** the page into a typed `ParsedPool` (`app/scraper/parsing/`): JSON-LD
+     details and hours, every timetable period and slot, alerts, free-text sections.
+     Pure code, no model.
+   - **Fingerprint**, so nothing changes because the page said "Opened today":
+     `data_hash` over the structured data, `notes_hash` over the free text, and
+     `content_hash` over both. A new `content_hash` creates a `page_snapshot` (raw HTML,
+     parsed data, parser version); a known one only updates `last_seen_at`.
+   - **Queue** an `extract_pool_notes` job if this version's free text hasn't been read
+     yet. Versions with the same `notes_hash` share one job.
+   - A page that is unchanged refreshes `pool.last_verified_at`.
+3. **`import`**: for every pool whose catalog rows don't match its target's current
+   snapshot: validate (`validate.py`), then replace that pool's rows inside a savepoint.
+   A page that fails validation, or lost more than half its timetable without announcing
+   a closure, is **held**: the reason goes in `page_snapshot.import_error`, the old data
+   stays, and health reports it. `import --force <source_id>` imports a held page after a
+   person has looked at it. Then, for pools whose notes job has succeeded, the notes are
+   checked against the page text and applied (access, fees, schedule link,
+   description-based closure, `pool_note` rows, lane times as `swim_slot` rows with
+   `source = llm`).
+
+`PARSER_VERSION` goes up when parsing rules change. A snapshot parsed by an older version
+is fetched in full once (no conditional request), so it gets parsed again.
+
+Planned on GitHub Actions (not set up yet): the scraper workflow on a cron schedule
+(`check`, then `import`), and the worker workflow on the `workflow_run` trigger so it
+starts when a scraper run finishes. The notes of a changed page are then applied by the
+next scraper run. Each run gets a time budget (`--minutes`), a `concurrency` group so
+runs never overlap, and `workflow_dispatch` for manual runs. The regular database
 activity also keeps the Supabase free project from being paused for inactivity.
 
 ### Plan generator (interactive)
@@ -226,17 +269,21 @@ activity also keeps the Supabase free project from being paused for inactivity.
 ## Re-check policy (`next_check_at`)
 
 Fetching is cheap (103 pages, conditional requests) and only changed free text costs
-model quota, so checks are frequent enough to keep cancellations current:
+model quota, so checks are frequent enough to keep cancellations current
+(`app/scraper/policy.py`):
 
-- Pools with published schedules or in season: **daily**.
-- Known `valid_until`: also check on the day after it ends.
-- Outdoor pools off-season: weekly, then daily from mid-May until summer hours appear.
-- Repeated fetch failures back off using `consecutive_failures`.
+- **Daily** by default.
+- Outdoor pools with nothing running or upcoming (no open hours or period that hasn't
+  ended): **weekly**, except from May 10 to June 30, when summer hours get posted: daily.
+- After a failed check: 6 hours, then 12, 24, 48, then every 3 days.
 
-## Catalog data model (draft)
+"Today" is the date in Montreal, not in UTC.
 
-Reviewed against the UML v5 catalog ("Original domain model" tab) and the sample pages.
-The UML will be updated to match; until then this section is the reference.
+## Catalog data model
+
+Built by Edward (`app/models/pool/`, migration `6c113802097f`) from the design below,
+which was reviewed against the UML and the sample pages. The models are the reference
+now; `docs/model-changes.md` has the reasoning for every change.
 
 | Table | Key fields | Notes |
 |---|---|---|
@@ -251,6 +298,21 @@ Times are Montreal wall-clock (`time` + `date`, no time zone); the API combines 
 `America/Montreal` when it needs instants. `ScheduleException` is left out until a page
 shows a dated exception: cancellations are a slot flag, closed ranges are
 `opening_hours.is_closed`, and holiday notes are `pool_note`s.
+
+Who writes what in the catalog:
+
+- **Structured import** (from the parser): everything except the fields below. It
+  replaces a pool's `opening_hours`, `swim_period` and `swim_slot` rows each time.
+- **Notes import** (from a model, checked against the page): `pool.access`, `fees_note`,
+  `external_schedule_url`, a closure with `closure_source = description`, all
+  `pool_note` rows, and `swim_slot` rows with `source = llm`. The structured import
+  leaves these alone, except that replacing a schedule removes the lane slots, which the
+  notes import then puts back from the stored job result.
+- A closure from the page's own alert box (`closure_source = page_alert`) always wins
+  over one found in the description.
+
+Open points: a pool that leaves the seed list stays in the catalog (there is no
+"retired" marker yet), and `pool_note.llm_job_id` blocks deleting old jobs.
 
 ## Privacy and the free tier
 
@@ -284,49 +346,29 @@ assumption, add it here.
 ## Build order
 
 Each step is one commit, and each commit is one feature of one component
-(`db`, `llm`, `scraper`, `api`). Work that spans components is split into one commit per
-component, in dependency order.
+(`db`, `llm`, `scraper`, `api`, `core`). Work that spans components is split into one
+commit per component, in dependency order.
 
 **Done**
 
-1. `db`: Alembic setup
-2. `llm`: `llm_job` and `llm_quota_usage` tables
-3. `scraper`: `scrape_target` and `page_snapshot` tables
+- `db`: Alembic setup
+- `llm`: job and quota tables · kind registry and settings · queue operations · quota
+  reservation · model client (Gemini over REST, fake for tests) · worker, health, CLI
+- `scraper`: target and snapshot tables · seed list and discovery · robots.txt matcher ·
+  polite HTTP client · page parser · re-check policy · check step and snapshots ·
+  validation · catalog import · `extract_pool_notes` kind · notes import
+- `api`: catalog and account tables (Edward) · `/health/scraper` · `/health/llm`
 
-**Phase A: real data, no AI**
+**Next**
 
-4. `scraper`: seed list (`seeds/pools.json` + extraction script) and seed loader;
-   rename `is_listed` to `is_active`
-5. `scraper`: polite HTTP client (robots.txt with wildcards, User-Agent, rate limit,
-   conditional requests)
-6. `scraper`: page parser → `ParsedPool`, tested against saved pages in `tests/fixtures/`
-7. `scraper`: snapshot step (fetch, parse, two fingerprints, raw HTML kept)
-8. `api`: catalog tables (`region`, `pool`, `opening_hours`, `swim_period`, `swim_slot`,
-   `pool_note`): the contract with the iOS app
-9. `scraper`: import of structured data + `next_check_at` policy
+1. Run it for real: apply the migrations, `check --limit 5`, look at the snapshots and
+   the imported rows, then let it run over all 103 pages. Expect parser warnings on
+   layouts the seven saved pages didn't cover; each one becomes a fixture and a test.
+2. `scraper` / `llm`: GitHub Actions workflows (needs the repo's secrets, and a public
+   repo for free scheduled runs).
+3. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score),
+   run against the real model. Until then the prompt is untested against a real model.
+4. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
+5. `scraper`: optional new-pool check against the city's open data.
 
-*Milestone: real schedules for all 103 pools, without any model calls.*
-
-**Phase B: LLM worker**
-
-10. `llm`: kind registry + settings (API keys and limits per budget)
-11. `llm`: queue operations (enqueue, claim, complete, retry), DB tests in rolled-back
-    transactions
-12. `llm`: quota reservation and 429 blocking
-13. `llm`: client interface, `FakeClient`, `GeminiClient`
-14. `llm`: `run_job` + `run_batch` + CLI
-
-**Phase C: notes and automation**
-
-15. `scraper`: `extract_pool_notes` kind (schema + prompt) and job creation on notes changes
-16. `scraper`: import of notes (closure, access, lanes) with meaning validation
-17. `scraper`: GitHub Actions workflow
-18. `llm`: GitHub Actions workflow (`workflow_run` after the scraper)
-
-**Phase D: polish**
-
-19. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score)
-20. `api`: admin status endpoint (queue depth, quota used, failures, stale pools)
-21. `scraper`: optional new-pool check against the city's open data
-
-**Later**: plan generator (`api` / `llm`: preview, consent, job, background run).
+**Later**: plan generator (`api` / `llm`: preview, consent, job, run with `run_job_now`).

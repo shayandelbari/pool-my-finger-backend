@@ -29,7 +29,8 @@ class PoolBase(SQLModel):
         foreign_key="pool_type.id", sa_type=sa.SmallInteger, ondelete="RESTRICT", index=True
     )
     street_address: str = Field(sa_type=sa.Text)
-    postal_code: str = Field(sa_type=sa.Text)
+    # None when the city doesn't publish one (a few montreal.ca pages give "postalCode": null).
+    postal_code: str | None = Field(default=None, sa_type=sa.Text)
     latitude: float = Field(sa_type=sa.Double)
     longitude: float = Field(sa_type=sa.Double)
     phone: str | None = Field(default=None, sa_type=sa.Text)

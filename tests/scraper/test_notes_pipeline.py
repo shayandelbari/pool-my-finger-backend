@@ -1,0 +1,233 @@
+"""The whole road from a page's free text to the catalog, with a scripted model."""
+
+import json
+from datetime import UTC, datetime, time, timedelta
+
+from sqlmodel import Session, select
+
+from app.llm.client import FakeClient
+from app.llm.worker import WorkerConfig, run_batch
+from app.models.llm import LlmJob
+from app.models.pool import (
+    Access,
+    Audience,
+    ClosureSource,
+    NoteKind,
+    Pool,
+    PoolNote,
+    SlotSource,
+    SwimPeriod,
+    SwimSlot,
+)
+from app.models.scraper import PageSnapshot
+from app.scraper.checking import check_due
+from app.scraper.importing import ImportReport, import_pending
+from tests.scraper.fakes import FakeSite, add_target, page
+
+NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
+MARQUETTE = "piscine-pere-marquette"
+LORANGE = "piscine-pierre-lorange"
+AQUADOME = "michel-leduc-aquatic-complex-aquadome"
+
+
+def answer(**fields: object) -> str:
+    base: dict[str, object] = {
+        "closure_quote": None, "access": "unknown", "fees_quote": None,
+        "external_schedule_url": None, "lane_slots": [], "notes": [],
+    }  # fmt: skip
+    return json.dumps(base | fields)
+
+
+def lane(weekday: str, start: str, end: str, lanes: int | None, quote: str) -> dict[str, object]:
+    times = {"start_time": start, "end_time": end}
+    return {"weekday": weekday, **times, "lane_count": lanes, "quote": quote}
+
+
+def scrape(session: Session, site: FakeSite, when: datetime = NOW) -> ImportReport:
+    check_due(session, site, now=lambda: when)
+    return import_pending(session, now=when)
+
+
+def run_worker(session: Session, *answers: str, when: datetime = NOW) -> FakeClient:
+    client = FakeClient(*answers)
+    config = WorkerConfig(lambda budget: client, ("lite",), {"lite": 100})
+    run_batch(session, config, now=lambda: when)
+    return client
+
+
+def start(session: Session, slug: str) -> tuple[FakeSite, Pool]:
+    site = FakeSite()
+    site.serve(add_target(session, slug))
+    scrape(session, site)
+    return site, session.exec(select(Pool).where(Pool.source_id == slug)).one()
+
+
+def jobs(session: Session) -> list[LlmJob]:
+    return list(session.exec(select(LlmJob)).all())
+
+
+def test_closure_found_in_the_description_reaches_the_pool(session: Session):
+    site, pool = start(session, MARQUETTE)
+    quote = "The Piscine Père-Marquette is undergoing renovations."
+    note = "Le bain libre pour les 9 ans et moins ont lieux dans la pataugeoire adjacente à la piscine."  # noqa: E501
+
+    client = run_worker(
+        session,
+        answer(closure_quote=quote, notes=[{"kind": "general", "quote": note, "language": "fr"}]),
+    )
+    report = scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert "Text of the page:" in client.calls[0][1]
+    assert report.notes_applied == 1 and report.notes_dropped == []
+    assert (pool.closure_notice, pool.closure_source) == (quote, ClosureSource.DESCRIPTION)
+    (stored,) = session.exec(select(PoolNote)).all()
+    assert (stored.kind, stored.text, stored.language) == (NoteKind.GENERAL, note, "fr")
+    assert stored.llm_job_id == jobs(session)[0].id
+    assert session.exec(select(PageSnapshot)).one().notes_imported_at == NOW + timedelta(hours=1)
+
+
+def test_fees_and_schedule_link_reach_the_pool(session: Session):
+    site, pool = start(session, AQUADOME)
+
+    run_worker(
+        session,
+        answer(
+            access="paid",
+            fees_quote="- 17 to 54 years old: $3.30",
+            external_schedule_url="https://inscriptionsaquadome.ca/fr/",
+        ),
+    )
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert pool.access is Access.PAID
+    assert pool.fees_note == "- 17 to 54 years old: $3.30"
+    assert pool.external_schedule_url == "https://inscriptionsaquadome.ca/fr/"
+
+
+def test_lane_times_become_slots_in_the_running_period(session: Session):
+    site, pool = start(session, LORANGE)
+    monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
+
+    run_worker(
+        session,
+        answer(
+            access="free",
+            lane_slots=[
+                lane("monday", "10:00", "11:55", 3, monday),
+                lane("monday", "12:00", "12:55", 3, monday),
+            ],
+        ),
+    )  # fmt: skip
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    lanes = session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()
+    assert [(s.start_time, s.end_time, s.lane_count, s.audience) for s in lanes] == [
+        (time(10), time(11, 55), 3, Audience.LANE_SWIMMING),
+        (time(12), time(12, 55), 3, Audience.LANE_SWIMMING),
+    ]
+    period = session.get(SwimPeriod, lanes[0].period_id)
+    assert period.label == "Schedule for the period"  # the one running on November 16
+    assert pool.access is Access.FREE
+    assert len(session.exec(select(SwimSlot)).all()) == 45 + 2  # the page's slots are untouched
+
+
+def test_a_day_the_page_lists_twice_is_kept_once_and_flagged(session: Session):
+    site, _ = start(session, LORANGE)
+    tuesday = "Tuesday: 1 to 1:55 p.m., 2 to 3:55 p.m., 6:30 to 7:25 p.m. and 7:30 to 8:25 p.m."
+    slot = lane("tuesday", "13:00", "13:55", 3, tuesday)
+
+    run_worker(session, answer(lane_slots=[slot, slot]))
+    report = scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert report.notes_dropped == [f"{LORANGE}: lane slot tuesday 13:00 is listed twice"]
+    assert len(session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()) == 1
+    (flag,) = session.exec(select(PoolNote)).all()
+    assert (flag.kind, flag.text, flag.needs_review) == (NoteKind.LANES, tuesday, True)
+
+
+def test_lane_times_without_a_timetable_become_a_note_for_review(session: Session):
+    site, _ = start(session, "parc-hartenstein-outdoor-swimming-pool")
+    quote = "Pool reserved for lap swimming from 12:00 PM to 1:00 PM."
+    slot = lane("monday", "12:00", "13:00", None, quote)
+
+    run_worker(session, answer(lane_slots=[slot]))
+    scrape(session, site, when=NOW + timedelta(days=8))
+
+    assert session.exec(select(SwimSlot)).all() == []
+    (note,) = session.exec(select(PoolNote)).all()
+    assert (note.kind, note.text, note.needs_review) == (NoteKind.LANES, quote, True)
+
+
+def test_invented_closure_never_reaches_the_pool(session: Session):
+    site, pool = start(session, MARQUETTE)
+
+    run_worker(session, answer(closure_quote="This pool is permanently closed."))
+    report = scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert pool.closure_notice is None
+    assert report.notes_dropped[0].startswith(f"{MARQUETTE}: closure: quote not found on the page")
+
+
+def test_the_pages_own_alert_wins_over_the_description(session: Session):
+    site, pool = start(session, "parc-hartenstein-outdoor-swimming-pool")
+    quote = "The water quality is tested on a daily basis."
+
+    run_worker(session, answer(closure_quote=quote))
+    scrape(session, site, when=NOW + timedelta(days=8))
+
+    assert pool.closure_source is ClosureSource.PAGE_ALERT
+    assert pool.closure_notice == "Temporarily closed: Closed for renovation."
+
+
+def test_new_timetable_with_the_same_text_reuses_the_job_and_keeps_the_notes(session: Session):
+    site, pool = start(session, LORANGE)
+    monday = "Monday: 8:30 to 9:25 p.m."
+    slot = lane("monday", "20:30", "21:25", 6, monday)
+    run_worker(session, answer(access="free", lane_slots=[slot]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    # A slot is cancelled on the page: the data changes, the free text doesn't.
+    site.pages[pool.source_url] = page(LORANGE).replace(
+        "<span>1:00&nbsp;pm</span> to <span>3:55&nbsp;pm</span>",
+        "<span>1:00&nbsp;pm</span> to <span>3:55&nbsp;pm</span> - Cancelled",
+        1,
+    )
+    report = scrape(session, site, when=NOW + timedelta(days=1))
+
+    assert report.summary()["imported"] == 1 and report.notes_applied == 1
+    assert len(jobs(session)) == 1  # the text was not sent to the model again
+    first, second = session.exec(select(PageSnapshot).order_by(PageSnapshot.id)).all()  # type: ignore[arg-type]
+    assert first.llm_job_id == second.llm_job_id and first.notes_hash == second.notes_hash
+    assert pool.access is Access.FREE
+    # The schedule was replaced, and the lane slot was put back from the stored answer.
+    assert len(session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()) == 1
+    assert sum(slot.is_cancelled for slot in session.exec(select(SwimSlot)).all()) >= 1
+
+
+def test_reworded_text_queues_a_new_job_and_replaces_the_old_notes(session: Session):
+    site, pool = start(session, MARQUETTE)
+    quote = "The Piscine Père-Marquette is undergoing renovations."
+    run_worker(session, answer(closure_quote=quote))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+    assert pool.closure_source is ClosureSource.DESCRIPTION
+
+    site.pages[pool.source_url] = page(MARQUETTE).replace(
+        "is undergoing renovations", "has reopened"
+    )
+    scrape(session, site, when=NOW + timedelta(days=1))
+    assert len(jobs(session)) == 2
+    assert pool.closure_notice == quote  # still the old reading until the new job has run
+
+    run_worker(session, answer(), when=NOW + timedelta(days=1))
+    scrape(session, site, when=NOW + timedelta(days=2))
+
+    assert (pool.closure_notice, pool.closure_source) == (None, None)
+
+
+def test_notes_wait_for_a_job_that_has_not_run(session: Session):
+    site, pool = start(session, MARQUETTE)
+
+    report = scrape(session, site, when=NOW + timedelta(days=1))
+
+    assert report.notes_applied == 0
+    assert pool.access is Access.UNKNOWN

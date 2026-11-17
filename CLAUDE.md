@@ -26,6 +26,10 @@ and the build order.
   component (`db`, `llm`, `scraper`, `api`), reviewed and committed on its own. Work that
   spans components is split into one commit per component, in dependency order. The owner reviews every change with `git diff` before committing, so keep
   the diff limited to the current feature: no unrelated edits, refactors or formatting.
+- **Every feature ships with tests**, in the same commit.
+- **Every model change is documented and reasoned** in `docs/model-changes.md`, in the
+  same commit as the change: what changed, why, the migration ID, and what it means for
+  existing data. Update `docs/uml.drawio` when the diagram is affected.
 - Don't commit; leave changes in the working tree for review.
 - **Do not create or edit gitignored files (such as `.env`) without asking first.**
   They don't show up in `git diff`, so changes there can't be reviewed.
@@ -36,6 +40,7 @@ and the build order.
 - FastAPI (`fastapi[standard]`), Pydantic, pydantic-settings
 - SQLModel (SQLAlchemy) + psycopg 3, connecting directly to Supabase Postgres
 - Alembic for database migrations
+- httpx for outgoing HTTP (montreal.ca, the Gemini REST API), beautifulsoup4 for HTML
 - pytest for tests, ruff for linting and formatting
 
 ## Commands
@@ -52,6 +57,13 @@ uv run alembic upgrade head                          # apply migrations to the d
 uv run alembic revision --autogenerate -m "add pool" # new migration from model changes
 uv run alembic check                                 # fails if models and database differ
 uv run alembic upgrade head --sql                    # print the SQL only (no database needed)
+
+uv run python -m app.scraper discover                # make scrape targets match the seed list
+uv run python -m app.scraper check --limit 5         # fetch + parse due pages (talks to montreal.ca)
+uv run python -m app.scraper import                  # copy changed pages into the catalog tables
+uv run python -m app.llm work --minutes 8            # run queued model jobs (needs a Gemini key)
+uv run python -m app.llm status                      # queue depth and today's quota use
+uv run python -m app.scraper build-seeds tests/fixtures/montreal/listing/*.html  # rebuild seeds
 ```
 
 Run lint, format and tests before considering a change done.
@@ -68,9 +80,17 @@ app/
     _columns.py    # shared column helpers: utc_now(), string_enum()
     llm/           # the LLM job queue and quota tables (shared by producers and the worker)
     scraper/       # the scraper's internal tables (never served by the API)
+  kinds.py         # wiring: imports each producer so its LLM job kinds get registered
+  scraper/         # the scraper component (module map in its __init__.py)
+    seeds/pools.json  # the pool pages to watch (built from saved listing pages)
+    parsing/       # pool page HTML -> ParsedPool (pure; one module per part of the page)
+  llm/             # the LLM worker component (module map in its __init__.py)
 migrations/        # Alembic: env.py, script.py.mako, versions/ (one file per migration)
 alembic.ini        # Alembic settings (the DB URL comes from app settings, not here)
+docs/              # model-changes.md (reasoned log of model changes), uml.drawio
 tests/             # pytest tests, mirror the app structure
+  conftest.py      # session (in-memory SQLite) and db_session (Postgres, rolled back)
+  fixtures/montreal/  # saved montreal.ca pages (listing/, pools/) and its robots.txt
 ```
 
 Flat `app/` layout, not a `src/` package: imports are `from app.x import y`.
@@ -87,6 +107,20 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   (Supabase "Connect > Session pooler" values). Keep the `DB_` prefix: plain `USER`
   clashes with the shell's `USER` variable.
 - **Routers**: create an `APIRouter` per area in `app/routers/`, include it in `app/main.py`.
+  Routes stay thin: read input, call a service function, return its result.
+- **Components** (`app/scraper/`, later `app/llm/`) are split so an admin panel can be
+  added without refactoring:
+  - `service.py`: the entry points. The CLI, API routes and a future admin panel all call
+    these, never the internals. They take a session and don't commit; the caller does.
+  - `store.py`: every database read and write of the component.
+  - Pure modules (parsing, planning, status rules): no database or network imports, so
+    they're unit-tested without a DB.
+  - Health: each component has a status function returning a Pydantic report, served by
+    `/health/<component>` (503 when degraded) and reusable by an admin panel.
+  - The one exception to "services don't commit" is the LLM worker (`app/llm/worker.py`):
+    a claim or quota reservation must be committed before the slow model call starts.
+  - `app/llm` never imports a producer. A producer registers its job kind in its own
+    module and gets one import line in `app/kinds.py`.
 - **Models**: one file per table in `app/models/`: a `XBase` with shared fields, the
   `X` table (`table=True`), and `XPublic` for responses. Add `XCreate` / `XUpdate`
   request models only for user-editable data. Scraper-owned tables get an `XImport`
@@ -104,8 +138,13 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   autogenerate a migration and read it before applying it: autogenerate misses some
   changes (e.g. renames). Every migration that creates a table also runs
   `ALTER TABLE <name> ENABLE ROW LEVEL SECURITY` (see Security below).
-- **Tests**: tests that need a real database use the `requires_db` skip marker
-  in `tests/test_db.py`, so the suite passes without DB credentials.
+- **Tests**: database logic is tested with the `session` fixture (`tests/conftest.py`): a
+  fresh in-memory SQLite database with every table created, so these tests always run,
+  with no credentials. Use `db_session` plus the `requires_db` marker (`tests/test_db.py`)
+  only for what needs real Postgres (row locks, the migrations check); it runs in a
+  transaction that's rolled back. Tests never use the network: pages come from
+  `tests/fixtures/`, HTTP is faked with `httpx.MockTransport`, the model with `FakeClient`.
+  Pass `now` (and `clock` / `sleep`) into code that depends on time instead of patching it.
 - Type hints on all functions; ruff config is in pyproject.toml (line length 100).
 
 ## Security and data access

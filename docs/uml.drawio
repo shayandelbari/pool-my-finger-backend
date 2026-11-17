@@ -767,7 +767,7 @@
           <mxGeometry height="26" width="900" x="40" y="62" as="geometry" />
         </mxCell>
         <mxCell id="sec_pool" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#f4f8fd;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;1 · Pool Directory&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;catalog served read-only by the API · facts, not interpretations&lt;/font&gt;" vertex="1">
-          <mxGeometry height="760" width="1268" x="16" y="110" as="geometry" />
+          <mxGeometry height="853" width="1268" x="16" y="110" as="geometry" />
         </mxCell>
         <mxCell id="cls_Region" parent="sec_pool" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="Region" vertex="1">
           <mxGeometry height="99" width="260" x="24" y="64" as="geometry" />
@@ -785,13 +785,13 @@
           <mxGeometry height="99" width="260" x="24" y="199" as="geometry" />
         </mxCell>
         <mxCell id="sec_scrape" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#ffe6cc;strokeColor=#d79b00;swimlaneFillColor=#fffaf3;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;2 · Scraper &amp;amp; LLM queue&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;implemented tables · producers point to jobs&lt;/font&gt;" vertex="1">
-          <mxGeometry height="760" width="628" x="1296" y="110" as="geometry" />
+          <mxGeometry height="853" width="628" x="1296" y="110" as="geometry" />
         </mxCell>
         <mxCell id="cls_LlmJob" parent="sec_scrape" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#ffe6cc;strokeColor=#d79b00;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="LlmJob" vertex="1">
           <mxGeometry height="414" width="260" x="344" y="64" as="geometry" />
         </mxCell>
         <mxCell id="sec_acct" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#faf7fb;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;3 · Accounts &amp;amp; Notifications&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;Supabase auth · Google Calendar · push&lt;/font&gt;" vertex="1">
-          <mxGeometry height="775" width="628" x="16" y="920" as="geometry" />
+          <mxGeometry height="775" width="628" x="16" y="1013" as="geometry" />
         </mxCell>
         <mxCell id="cls_CalendarConnection" parent="sec_acct" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="CalendarConnection" vertex="1">
           <mxGeometry height="162" width="260" x="24" y="64" as="geometry" />
@@ -938,7 +938,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="sec_social" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#f8cecc;strokeColor=#b85450;swimlaneFillColor=#fdf6f6;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;4 · Buddies &amp;amp; Group Swims&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;friends network · shared swims&lt;/font&gt;" vertex="1">
-          <mxGeometry height="775" width="308" x="656" y="920" as="geometry" />
+          <mxGeometry height="775" width="308" x="656" y="1013" as="geometry" />
         </mxCell>
         <mxCell id="cls_Friendship" parent="sec_social" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#f8cecc;strokeColor=#b85450;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="Friendship" vertex="1">
           <mxGeometry height="141" width="260" x="24" y="64" as="geometry" />
@@ -1023,7 +1023,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="sec_sess" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f6fbf5;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;5 · Swim Sessions &amp;amp; Wearables&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;plan → self-report → HealthKit match&lt;/font&gt;" vertex="1">
-          <mxGeometry height="775" width="628" x="976" y="920" as="geometry" />
+          <mxGeometry height="775" width="628" x="976" y="1013" as="geometry" />
         </mxCell>
         <mxCell id="cls_SwimSession" parent="sec_sess" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="SwimSession" vertex="1">
           <mxGeometry height="561" width="260" x="24" y="64" as="geometry" />
@@ -1226,7 +1226,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="sec_ai" parent="1" style="swimlane;html=1;fontFamily=Helvetica;startSize=40;fontSize=19;align=left;spacingLeft=14;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#fffcf2;rounded=1;arcSize=1;strokeWidth=2;collapsible=0;fontColor=#1a1a1a;container=1;" value="&lt;b&gt;6 · AI Swim Planner&lt;/b&gt;&amp;nbsp;&amp;nbsp;&lt;font style=&quot;font-size:13px&quot; color=&quot;#555555&quot;&gt;generates planned sessions&lt;/font&gt;" vertex="1">
-          <mxGeometry height="775" width="308" x="1616" y="920" as="geometry" />
+          <mxGeometry height="775" width="308" x="1616" y="1013" as="geometry" />
         </mxCell>
         <mxCell id="cls_AiPlanRequest" parent="sec_ai" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="AiPlanRequest" vertex="1">
           <mxGeometry height="162" width="260" x="24" y="64" as="geometry" />
@@ -1253,7 +1253,7 @@
           <mxGeometry height="6" width="260" y="156" as="geometry" />
         </mxCell>
         <mxCell id="enums" parent="1" style="rounded=1;arcSize=2;html=1;fontFamily=Helvetica;whiteSpace=wrap;align=left;verticalAlign=top;spacingLeft=16;spacingTop=12;fontSize=12;fillColor=#f7f7f7;strokeColor=#bbbbbb;strokeWidth=2;fontColor=#1a1a1a;" value="&lt;b style=&quot;font-size:17px&quot;&gt;Enum reference&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;&lt;font color=&quot;#444444&quot;&gt;CATALOG&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;b&gt;pool_type.code&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;PISI (indoor) · PIEX (outdoor)&lt;/font&gt;&lt;br&gt;&lt;b&gt;access&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;free · paid · unknown&lt;/font&gt;&lt;br&gt;&lt;b&gt;closure_source&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;page_alert · description&lt;/font&gt;&lt;br&gt;&lt;b&gt;audience&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;everyone · adults · families · children · lane_swimming · other&lt;/font&gt;&lt;br&gt;&lt;b&gt;slot_source&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;page · llm&lt;/font&gt;&lt;br&gt;&lt;b&gt;note_kind&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;closure · lanes · access · hours · general&lt;/font&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;&lt;font color=&quot;#444444&quot;&gt;SCRAPER &amp;amp; LLM QUEUE&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;b&gt;job_status&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;queued · running · succeeded · dead&lt;/font&gt;&lt;br&gt;&lt;b&gt;llm_job.kind (text)&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;extract_pool_notes · generate_plan&lt;/font&gt;&lt;br&gt;&lt;b&gt;llm_job.budget (text)&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;scraper · plans&lt;/font&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;&lt;font color=&quot;#444444&quot;&gt;ACCOUNTS &amp;AMP; SOCIAL&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;b&gt;visibility&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;public · friends · hidden&lt;/font&gt;&lt;br&gt;&lt;b&gt;friendship_status&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;pending · accepted · blocked&lt;/font&gt;&lt;br&gt;&lt;b&gt;invite_status&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;invited · accepted · declined&lt;/font&gt;&lt;br&gt;&lt;b&gt;notification_type&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;swim_detected · group_invite · session_reminder · plan_ready&lt;/font&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;&lt;font color=&quot;#444444&quot;&gt;SESSIONS&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;b&gt;session_status&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;planned · pending_review · completed · skipped · cancelled&lt;/font&gt;&lt;br&gt;&lt;b&gt;session_origin&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;manual · ai_plan · healthkit_detected&lt;/font&gt;&lt;br&gt;&lt;b&gt;target_source&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;user · ai&lt;/font&gt;&lt;br&gt;&lt;b&gt;focus&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;endurance · technique · speed · recovery&lt;/font&gt;&lt;br&gt;&lt;b&gt;feeling&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;great · ok · rough&lt;/font&gt;&lt;br&gt;&lt;b&gt;stroke&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;freestyle · backstroke · breaststroke · butterfly · mixed&lt;/font&gt;&lt;br&gt;&lt;b&gt;match_status&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;unmatched · suggested · confirmed · dismissed&lt;/font&gt;&lt;br&gt;&lt;b&gt;location_type&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;pool · open_water&lt;/font&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;&lt;font color=&quot;#444444&quot;&gt;COMMON&lt;/font&gt;&lt;/b&gt;&lt;br&gt;&lt;b&gt;day_of_week&lt;/b&gt; &lt;font color=&quot;#777777&quot;&gt;Sunday … Saturday&lt;/font&gt;&lt;br&gt;" vertex="1">
-          <mxGeometry height="760" width="608" x="1936" y="110" as="geometry" />
+          <mxGeometry height="853" width="608" x="1936" y="110" as="geometry" />
         </mxCell>
         <mxCell id="key" parent="1" style="text;html=1;fontFamily=Helvetica;fontSize=13;align=left;verticalAlign=middle;fontColor=#444444;" value="&lt;b&gt;Notation&lt;/b&gt;&amp;nbsp;&amp;nbsp; &lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; primary key &amp;nbsp;·&amp;nbsp; &lt;font color=&quot;#3d6fb6&quot;&gt;&lt;b&gt;FK → X&lt;/b&gt;&lt;/font&gt; references X &amp;nbsp;·&amp;nbsp; &lt;b&gt;?&lt;/b&gt; nullable &amp;nbsp;·&amp;nbsp; ◆ owned by (deleted with parent) &amp;nbsp;·&amp;nbsp; line = association &amp;nbsp;·&amp;nbsp; 1 / 0..1 / 0..* = multiplicity" vertex="1">
           <mxGeometry height="36" width="1100" x="980" y="52" as="geometry" />
@@ -1432,7 +1432,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="hxC2Gol9J68ebRG57yb4-2" parent="1" style="text;html=1;whiteSpace=wrap;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;rounded=0;" value="Tasks:&lt;div&gt;- Attributes&lt;/div&gt;&lt;div&gt;- connections between classes&lt;/div&gt;&lt;div&gt;- Understanding it and questioning it&lt;/div&gt;" vertex="1">
-          <mxGeometry height="70" width="160" x="2170" y="1171" as="geometry" />
+          <mxGeometry height="70" width="160" x="2170" y="1264" as="geometry" />
         </mxCell>
         <mxCell id="cls_Region_0" parent="cls_Region" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
           <mxGeometry y="30" width="260" height="21" as="geometry" />
@@ -1512,7 +1512,7 @@
         <mxCell id="cls_Pool_6" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="street_address&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
           <mxGeometry y="156" width="260" height="21" as="geometry" />
         </mxCell>
-        <mxCell id="cls_Pool_7" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="postal_code&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+        <mxCell id="cls_Pool_7" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="postal_code&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
           <mxGeometry y="177" width="260" height="21" as="geometry" />
         </mxCell>
         <mxCell id="cls_Pool_8" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="latitude&lt;font color=&quot;#8a8a8a&quot;&gt;: double&lt;/font&gt;" vertex="1">
@@ -1654,85 +1654,10 @@
           <mxGeometry y="219" width="260" height="6" as="geometry" />
         </mxCell>
         <mxCell id="cls_ScrapeTarget" parent="sec_scrape" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#ffe6cc;strokeColor=#d79b00;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="ScrapeTarget" vertex="1">
-          <mxGeometry as="geometry" x="24" y="64" width="260" height="330" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_0" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
-          <mxGeometry y="30" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_1" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="source_id&lt;font color=&quot;#8a8a8a&quot;&gt;: text «unique»&lt;/font&gt;" vertex="1">
-          <mxGeometry y="51" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_2" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="url&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
-          <mxGeometry y="72" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_3" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="listing_title&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="93" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_4" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="is_active&lt;font color=&quot;#8a8a8a&quot;&gt;: bool&lt;/font&gt;" vertex="1">
-          <mxGeometry y="114" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_5" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="next_check_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
-          <mxGeometry y="135" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_6" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_checked_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="156" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_7" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_changed_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="177" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_8" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_content_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="198" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_9" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="etag&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="219" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_10" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_modified&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="240" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_11" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="consecutive_failures&lt;font color=&quot;#8a8a8a&quot;&gt;: int&lt;/font&gt;" vertex="1">
-          <mxGeometry y="261" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_12" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="created_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
-          <mxGeometry y="282" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_13" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="updated_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
-          <mxGeometry y="303" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_ScrapeTarget_pad" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;" value="" vertex="1">
-          <mxGeometry y="324" width="260" height="6" as="geometry" />
+          <mxGeometry as="geometry" x="24" y="64" width="260" height="351" />
         </mxCell>
         <mxCell id="cls_PageSnapshot" parent="sec_scrape" style="swimlane;html=1;fontFamily=Helvetica;fontStyle=1;fontSize=15;childLayout=stackLayout;horizontal=1;startSize=30;horizontalStack=0;resizeParent=1;resizeParentMax=0;collapsible=0;fillColor=#ffe6cc;strokeColor=#d79b00;swimlaneFillColor=#ffffff;rounded=1;arcSize=4;shadow=1;fontColor=#1a1a1a;" value="PageSnapshot" vertex="1">
-          <mxGeometry as="geometry" x="24" y="430" width="260" height="225" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_0" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
-          <mxGeometry y="30" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_1" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#3d6fb6&quot;&gt;&lt;b&gt;FK&lt;/b&gt;&lt;/font&gt; target_id&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt; &lt;font color=&quot;#3d6fb6&quot;&gt;→ ScrapeTarget&lt;/font&gt;" vertex="1">
-          <mxGeometry y="51" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_2" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="content_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
-          <mxGeometry y="72" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_3" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="content&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
-          <mxGeometry y="93" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_4" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="http_status&lt;font color=&quot;#8a8a8a&quot;&gt;: int&lt;/font&gt;" vertex="1">
-          <mxGeometry y="114" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_5" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#3d6fb6&quot;&gt;&lt;b&gt;FK&lt;/b&gt;&lt;/font&gt; llm_job_id&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint? «unique»&lt;/font&gt; &lt;font color=&quot;#3d6fb6&quot;&gt;→ LlmJob&lt;/font&gt;" vertex="1">
-          <mxGeometry y="135" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_6" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="imported_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
-          <mxGeometry y="156" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_7" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="first_seen_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
-          <mxGeometry y="177" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_8" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_seen_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
-          <mxGeometry y="198" width="260" height="21" as="geometry" />
-        </mxCell>
-        <mxCell id="cls_PageSnapshot_pad" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;" value="" vertex="1">
-          <mxGeometry y="219" width="260" height="6" as="geometry" />
+          <mxGeometry as="geometry" x="24" y="451.0" width="260" height="372" />
         </mxCell>
         <mxCell id="cls_LlmJob_0" parent="cls_LlmJob" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
           <mxGeometry y="30" width="260" height="21" as="geometry" />
@@ -1941,7 +1866,7 @@
         <mxCell id="e7b" edge="1" parent="sec_scrape" source="cls_PageSnapshot" target="cls_LlmJob" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;jumpStyle=arc;jumpSize=8;strokeColor=#7a7a7a;strokeWidth=1.5;fontSize=11;fontColor=#555555;labelBackgroundColor=default;startArrow=none;endArrow=none;" value="notes job">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e7b_s" connectable="0" parent="e7b" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=11;fontStyle=1;fontColor=#333333;" value="0..1" vertex="1">
+        <mxCell id="e7b_s" connectable="0" parent="e7b" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=11;fontStyle=1;fontColor=#333333;" value="0..*" vertex="1">
           <mxGeometry relative="1" x="-1" as="geometry">
             <mxPoint as="offset" />
           </mxGeometry>
@@ -1963,6 +1888,105 @@
           <mxGeometry relative="1" x="1" as="geometry">
             <mxPoint as="offset" />
           </mxGeometry>
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_0" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
+          <mxGeometry y="30" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_1" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="source_id&lt;font color=&quot;#8a8a8a&quot;&gt;: text «unique»&lt;/font&gt;" vertex="1">
+          <mxGeometry y="51" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_2" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="url&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+          <mxGeometry y="72" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_3" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="listing_title&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="93" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_4" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="is_active&lt;font color=&quot;#8a8a8a&quot;&gt;: bool&lt;/font&gt;" vertex="1">
+          <mxGeometry y="114" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_5" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="next_check_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
+          <mxGeometry y="135" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_6" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_checked_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="156" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_7" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_changed_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="177" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_8" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_content_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="198" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_9" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="etag&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="219" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_10" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_modified&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="240" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_11" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="consecutive_failures&lt;font color=&quot;#8a8a8a&quot;&gt;: int&lt;/font&gt;" vertex="1">
+          <mxGeometry y="261" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_12" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_error&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="282" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_13" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="created_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
+          <mxGeometry y="303" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_14" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="updated_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
+          <mxGeometry y="324" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_ScrapeTarget_pad" parent="cls_ScrapeTarget" style="text;html=1;strokeColor=none;fillColor=none;" value="" vertex="1">
+          <mxGeometry y="345" width="260" height="6" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_0" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#b8860b&quot;&gt;&lt;b&gt;PK&lt;/b&gt;&lt;/font&gt; &lt;b&gt;id&lt;/b&gt;&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt;" vertex="1">
+          <mxGeometry y="30" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_1" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#3d6fb6&quot;&gt;&lt;b&gt;FK&lt;/b&gt;&lt;/font&gt; target_id&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint&lt;/font&gt; &lt;font color=&quot;#3d6fb6&quot;&gt;→ ScrapeTarget&lt;/font&gt;" vertex="1">
+          <mxGeometry y="51" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_2" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="content_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+          <mxGeometry y="72" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_3" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="data_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+          <mxGeometry y="93" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_4" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="notes_hash&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+          <mxGeometry y="114" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_5" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="raw_html&lt;font color=&quot;#8a8a8a&quot;&gt;: bytea (gzip)&lt;/font&gt;" vertex="1">
+          <mxGeometry y="135" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_6" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="parsed&lt;font color=&quot;#8a8a8a&quot;&gt;: jsonb&lt;/font&gt;" vertex="1">
+          <mxGeometry y="156" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_7" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="parser_version&lt;font color=&quot;#8a8a8a&quot;&gt;: int&lt;/font&gt;" vertex="1">
+          <mxGeometry y="177" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_8" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="content&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+          <mxGeometry y="198" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_9" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="http_status&lt;font color=&quot;#8a8a8a&quot;&gt;: int&lt;/font&gt;" vertex="1">
+          <mxGeometry y="219" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_10" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="&lt;font color=&quot;#3d6fb6&quot;&gt;&lt;b&gt;FK&lt;/b&gt;&lt;/font&gt; llm_job_id&lt;font color=&quot;#8a8a8a&quot;&gt;: bigint?&lt;/font&gt; &lt;font color=&quot;#3d6fb6&quot;&gt;→ LlmJob&lt;/font&gt;" vertex="1">
+          <mxGeometry y="240" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_11" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="imported_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="261" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_12" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="import_error&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="282" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_13" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="notes_imported_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz?&lt;/font&gt;" vertex="1">
+          <mxGeometry y="303" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_14" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="first_seen_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
+          <mxGeometry y="324" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_15" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="last_seen_at&lt;font color=&quot;#8a8a8a&quot;&gt;: timestamptz&lt;/font&gt;" vertex="1">
+          <mxGeometry y="345" width="260" height="21" as="geometry" />
+        </mxCell>
+        <mxCell id="cls_PageSnapshot_pad" parent="cls_PageSnapshot" style="text;html=1;strokeColor=none;fillColor=none;" value="" vertex="1">
+          <mxGeometry y="366" width="260" height="6" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

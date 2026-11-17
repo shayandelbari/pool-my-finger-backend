@@ -21,6 +21,29 @@ class Settings(BaseSettings):
     db_user: str = ""
     db_password: SecretStr = SecretStr("")
 
+    # How the scraper introduces itself to montreal.ca, and how slowly it goes.
+    scraper_user_agent: str = (
+        "PoolMyFinger/0.1 (+https://github.com/shayandelbari/pool-my-finger-backend)"
+    )
+    scraper_min_interval_seconds: float = 3.0
+    scraper_timeout_seconds: float = 20.0
+
+    # Gemini. Each budget is its own Google project with its own key and quota, because
+    # Gemini counts requests per project (see ARCHITECTURE.md, "Quota").
+    gemini_api_key_scraper: SecretStr = SecretStr("")
+    gemini_api_key_plans: SecretStr = SecretStr("")
+    # Models to try, cheapest first, and how many requests a day each budget may send to
+    # each. Google changes both: check AI Studio for your project's real names and limits.
+    llm_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    llm_daily_requests: dict[str, int] = {"gemini-3.5-flash-lite": 200, "gemini-3.5-flash": 50}
+    # Pause between model calls in a batch, to stay under the per-minute limit.
+    llm_min_interval_seconds: float = 6.0
+
+    def llm_api_key(self, budget: str) -> str:
+        """The API key for a budget ("scraper", "plans"), or "" if it has none."""
+        secret = getattr(self, f"gemini_api_key_{budget}", None)
+        return secret.get_secret_value() if isinstance(secret, SecretStr) else ""
+
     @property
     def database_configured(self) -> bool:
         return bool(self.db_host and self.db_user and self.db_password.get_secret_value())

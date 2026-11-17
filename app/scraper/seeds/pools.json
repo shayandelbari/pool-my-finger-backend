@@ -1,0 +1,624 @@
+{
+  "source": "https://montreal.ca/en/places?mtl_content.lieux.type.code=PISI%2CPIEX",
+  "note": "Built from listing pages saved in a browser (robots.txt disallows bots on the listing). Rebuild: uv run python -m app.scraper build-seeds tests/fixtures/montreal/listing/*.html",
+  "pools": [
+    {
+      "source_id": "bain-emard",
+      "url": "https://montreal.ca/en/places/bain-emard",
+      "name": "Bain Émard",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "bain-morgan",
+      "url": "https://montreal.ca/en/places/bain-morgan",
+      "name": "Bain Morgan",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "centre-aquatique-de-riviere-des-prairies",
+      "url": "https://montreal.ca/en/places/centre-aquatique-de-riviere-des-prairies",
+      "name": "Centre aquatique de Rivière-des-Prairies",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "complexe-aquatique-de-rosemont",
+      "url": "https://montreal.ca/en/places/complexe-aquatique-de-rosemont",
+      "name": "Complexe aquatique de Rosemont",
+      "borough": "Rosemont–La Petite-Patrie"
+    },
+    {
+      "source_id": "complexe-aquatique-de-saint-leonard",
+      "url": "https://montreal.ca/en/places/complexe-aquatique-de-saint-leonard",
+      "name": "Complexe aquatique de Saint-Léonard",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "complexe-sportif-claude-robillard-swimming-pool",
+      "url": "https://montreal.ca/en/places/complexe-sportif-claude-robillard-swimming-pool",
+      "name": "Complexe sportif Claude-Robillard swimming pool",
+      "borough": "Ahuntsic-Cartierville"
+    },
+    {
+      "source_id": "michel-leduc-aquatic-complex-aquadome",
+      "url": "https://montreal.ca/en/places/michel-leduc-aquatic-complex-aquadome",
+      "name": "Michel-Leduc aquatic complex (Aquadôme)",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "natatorium-de-verdun",
+      "url": "https://montreal.ca/en/places/natatorium-de-verdun",
+      "name": "Natatorium de Verdun",
+      "borough": "Verdun"
+    },
+    {
+      "source_id": "parc-arthur-therrien-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-arthur-therrien-outdoor-swimming-pool",
+      "name": "Parc Arthur-Therrien outdoor swimming pool",
+      "borough": "Verdun"
+    },
+    {
+      "source_id": "parc-baldwin-outdoor-swimming-and-wading-pools",
+      "url": "https://montreal.ca/en/places/parc-baldwin-outdoor-swimming-and-wading-pools",
+      "name": "Parc Baldwin outdoor swimming and wading pools",
+      "borough": "Le Plateau-Mont-Royal"
+    },
+    {
+      "source_id": "parc-bourbonniere-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-bourbonniere-outdoor-swimming-pool",
+      "name": "Parc Bourbonnière outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-chamberland-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-chamberland-swimming-pool",
+      "name": "Parc Chamberland swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-charleroi-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-charleroi-outdoor-swimming-pool",
+      "name": "Parc Charleroi outdoor swimming pool",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "parc-chenier-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-chenier-outdoor-swimming-pool",
+      "name": "Parc Chénier outdoor swimming pool",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "parc-de-la-confederation-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-de-la-confederation-outdoor-swimming-pool",
+      "name": "Parc de la Confédération outdoor swimming pool",
+      "borough": "Côte-des-Neiges–Notre-Dame-de-Grâce"
+    },
+    {
+      "source_id": "parc-de-la-fontaine-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-de-la-fontaine-swimming-pool",
+      "name": "Parc de la Fontaine swimming pool",
+      "borough": "Verdun"
+    },
+    {
+      "source_id": "parc-de-verdelles-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-de-verdelles-outdoor-swimming-pool",
+      "name": "Parc de Verdelles outdoor swimming pool",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "parc-decelles-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-decelles-outdoor-swimming-pool",
+      "name": "Parc Decelles outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-des-roseraies-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-des-roseraies-outdoor-swimming-pool",
+      "name": "Parc des Roseraies outdoor swimming pool",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "parc-don-bosco-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-don-bosco-outdoor-swimming-pool",
+      "name": "Parc Don-Bosco outdoor swimming pool",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "parc-du-pelican-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-du-pelican-outdoor-swimming-pool",
+      "name": "Parc du Pélican outdoor swimming pool",
+      "borough": "Rosemont–La Petite-Patrie"
+    },
+    {
+      "source_id": "parc-elgar-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-elgar-swimming-pool",
+      "name": "Parc Elgar swimming pool",
+      "borough": "Verdun"
+    },
+    {
+      "source_id": "parc-eugene-dostie-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-eugene-dostie-outdoor-swimming-pool",
+      "name": "Parc Eugène-Dostie outdoor swimming pool",
+      "borough": "L'Île-Bizard–Sainte-Geneviève"
+    },
+    {
+      "source_id": "parc-ferland-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-ferland-outdoor-swimming-pool",
+      "name": "Parc Ferland outdoor swimming pool",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "parc-francine-leger-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-francine-leger-outdoor-swimming-pool",
+      "name": "Parc Francine-Léger outdoor swimming pool",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "parc-francois-perrault-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-francois-perrault-outdoor-swimming-pool",
+      "name": "Parc François-Perrault outdoor swimming pool",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "parc-gabriel-lalemant-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-gabriel-lalemant-outdoor-swimming-pool",
+      "name": "Parc Gabriel-Lalemant outdoor swimming pool",
+      "borough": "Ahuntsic-Cartierville"
+    },
+    {
+      "source_id": "parc-giuseppe-garibaldi-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-giuseppe-garibaldi-outdoor-swimming-pool",
+      "name": "Parc Giuseppe-Garibaldi outdoor swimming pool",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "parc-hans-selye-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-hans-selye-outdoor-swimming-pool",
+      "name": "Parc Hans-Selye outdoor swimming pool",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "parc-hartenstein-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-hartenstein-outdoor-swimming-pool",
+      "name": "Parc Hartenstein outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-hayward-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-hayward-outdoor-swimming-pool",
+      "name": "Parc Hayward outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-hebert-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-hebert-outdoor-swimming-pool",
+      "name": "Parc Hébert outdoor swimming pool",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "parc-ignace-bourget-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-ignace-bourget-outdoor-swimming-pool",
+      "name": "Parc Ignace-Bourget outdoor swimming pool",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "parc-jarry-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-jarry-swimming-pool",
+      "name": "Parc Jarry swimming pool",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "parc-john-f-kennedy-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-john-f-kennedy-outdoor-swimming-pool",
+      "name": "Parc John-F.-Kennedy outdoor swimming pool",
+      "borough": "Outremont"
+    },
+    {
+      "source_id": "parc-joseph-pare-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-joseph-pare-outdoor-swimming-pool",
+      "name": "Parc Joseph-Paré outdoor swimming pool",
+      "borough": "Rosemont–La Petite-Patrie"
+    },
+    {
+      "source_id": "parc-kirkland-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-kirkland-outdoor-swimming-pool",
+      "name": "Parc Kirkland outdoor swimming pool",
+      "borough": "Lachine"
+    },
+    {
+      "source_id": "parc-l-o-taillon-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-l-o-taillon-outdoor-swimming-pool",
+      "name": "Parc L.-O.-Taillon outdoor swimming pool",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "parc-lacharite-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-lacharite-outdoor-swimming-pool",
+      "name": "Parc Lacharité outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-ladauversiere-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-ladauversiere-outdoor-swimming-pool",
+      "name": "Parc Ladauversière outdoor swimming pool",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "parc-lasalle-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-lasalle-outdoor-swimming-pool",
+      "name": "Parc LaSalle outdoor swimming pool",
+      "borough": "Lachine"
+    },
+    {
+      "source_id": "parc-lefebvre-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-lefebvre-outdoor-swimming-pool",
+      "name": "Parc Lefebvre outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-leroux-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-leroux-outdoor-swimming-pool",
+      "name": "Parc Leroux outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-lucie-bruneau-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-lucie-bruneau-outdoor-swimming-pool",
+      "name": "Parc Lucie-Bruneau outdoor swimming pool",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "parc-marcelin-wilson-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-marcelin-wilson-outdoor-swimming-pool",
+      "name": "Parc Marcelin-Wilson outdoor swimming pool",
+      "borough": "Ahuntsic-Cartierville"
+    },
+    {
+      "source_id": "parc-maria-goretti-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-maria-goretti-outdoor-swimming-pool",
+      "name": "Parc Maria-Goretti outdoor swimming pool",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "parc-marlborough-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-marlborough-outdoor-swimming-pool",
+      "name": "Parc Marlborough outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-martin-luther-king-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-martin-luther-king-outdoor-swimming-pool",
+      "name": "Parc Martin-Luther-King outdoor swimming pool",
+      "borough": "Côte-des-Neiges–Notre-Dame-de-Grâce"
+    },
+    {
+      "source_id": "parc-menard-lasalle-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-menard-lasalle-outdoor-swimming-pool",
+      "name": "Parc Ménard - LaSalle outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-michel-menard-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-michel-menard-outdoor-swimming-pool",
+      "name": "Parc Michel-Ménard outdoor swimming pool",
+      "borough": "Lachine"
+    },
+    {
+      "source_id": "parc-noel-nord-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-noel-nord-outdoor-swimming-pool",
+      "name": "Parc Noël-Nord outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-ottawa-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-ottawa-outdoor-swimming-pool",
+      "name": "Parc Ottawa outdoor swimming pool",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "parc-ouellette-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-ouellette-outdoor-swimming-pool",
+      "name": "Parc Ouellette outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-painter-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-painter-outdoor-swimming-pool",
+      "name": "Parc Painter outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-pie-xii-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-pie-xii-outdoor-swimming-pool",
+      "name": "Parc Pie-XII outdoor swimming pool",
+      "borough": "Saint-Léonard"
+    },
+    {
+      "source_id": "parc-primeau-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-primeau-outdoor-swimming-pool",
+      "name": "Parc Primeau outdoor swimming pool",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "parc-richelieu-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-richelieu-outdoor-swimming-pool",
+      "name": "Parc Richelieu outdoor swimming pool",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "parc-riverside-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-riverside-outdoor-swimming-pool",
+      "name": "Parc Riverside outdoor swimming pool",
+      "borough": "LaSalle"
+    },
+    {
+      "source_id": "parc-robert-sauve-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-robert-sauve-outdoor-swimming-pool",
+      "name": "Parc Robert-Sauvé outdoor swimming pool",
+      "borough": "L'Île-Bizard–Sainte-Geneviève"
+    },
+    {
+      "source_id": "parc-roger-rousseau-indoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-roger-rousseau-indoor-swimming-pool",
+      "name": "Parc Roger-Rousseau indoor swimming pool",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "parc-saint-georges-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-saint-georges-outdoor-swimming-pool",
+      "name": "Parc Saint-Georges outdoor swimming pool",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "parc-saint-laurent-arr-saint-laurent-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-saint-laurent-arr-saint-laurent-outdoor-swimming-pool",
+      "name": "Parc Saint-Laurent - Arr. Saint-Laurent outdoor swimming pool",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "parc-sainte-lucie-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/parc-sainte-lucie-outdoor-swimming-pool",
+      "name": "Parc Sainte-Lucie outdoor swimming pool",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "parc-sir-wilfrid-laurier-outdoor-swimming-and-wading-pools",
+      "url": "https://montreal.ca/en/places/parc-sir-wilfrid-laurier-outdoor-swimming-and-wading-pools",
+      "name": "Parc Sir-Wilfrid-Laurier outdoor swimming and wading pools",
+      "borough": "Le Plateau-Mont-Royal"
+    },
+    {
+      "source_id": "pierrefonds-roxboro-aquatic-complex",
+      "url": "https://montreal.ca/en/places/pierrefonds-roxboro-aquatic-complex",
+      "name": "Pierrefonds-Roxboro Aquatic Complex",
+      "borough": "Pierrefonds-Roxboro"
+    },
+    {
+      "source_id": "piscine-annie-pelletier",
+      "url": "https://montreal.ca/en/places/piscine-annie-pelletier",
+      "name": "Piscine Annie-Pelletier",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "piscine-calixa-lavallee",
+      "url": "https://montreal.ca/en/places/piscine-calixa-lavallee",
+      "name": "Piscine Calixa-Lavallée",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "piscine-centre-sportif-de-la-petite-bourgogne",
+      "url": "https://montreal.ca/en/places/piscine-centre-sportif-de-la-petite-bourgogne",
+      "name": "Piscine at Centre sportif de la Petite-Bourgogne",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "piscine-communautaire-notre-dame-de-grace",
+      "url": "https://montreal.ca/en/places/piscine-communautaire-notre-dame-de-grace",
+      "name": "Piscine communautaire Notre-Dame-de-Grâce",
+      "borough": "Côte-des-Neiges–Notre-Dame-de-Grâce"
+    },
+    {
+      "source_id": "piscine-du-complexe-sportif-marie-victorin",
+      "url": "https://montreal.ca/en/places/piscine-du-complexe-sportif-marie-victorin",
+      "name": "Piscine du Complexe sportif Marie-Victorin",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "piscine-edouard-montpetit",
+      "url": "https://montreal.ca/en/places/piscine-edouard-montpetit",
+      "name": "Piscine Édouard-Montpetit",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "piscine-exterieure-du-parc-saint-laurent",
+      "url": "https://montreal.ca/en/places/piscine-exterieure-du-parc-saint-laurent",
+      "name": "Piscine extérieure du parc Saint-Laurent",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "piscine-henri-bourassa",
+      "url": "https://montreal.ca/en/places/piscine-henri-bourassa",
+      "name": "Piscine Henri-Bourassa",
+      "borough": "Montréal-Nord"
+    },
+    {
+      "source_id": "piscine-joseph-charbonneau",
+      "url": "https://montreal.ca/en/places/piscine-joseph-charbonneau",
+      "name": "Piscine Joseph-Charbonneau",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "piscine-levesque",
+      "url": "https://montreal.ca/en/places/piscine-levesque",
+      "name": "Piscine Lévesque",
+      "borough": "Le Plateau-Mont-Royal"
+    },
+    {
+      "source_id": "piscine-pere-marquette",
+      "url": "https://montreal.ca/en/places/piscine-pere-marquette",
+      "name": "Piscine Père-Marquette",
+      "borough": "Rosemont–La Petite-Patrie"
+    },
+    {
+      "source_id": "piscine-pierre-lorange",
+      "url": "https://montreal.ca/en/places/piscine-pierre-lorange",
+      "name": "Piscine Pierre-Lorange",
+      "borough": "Mercier–Hochelaga-Maisonneuve"
+    },
+    {
+      "source_id": "piscine-rene-goupil",
+      "url": "https://montreal.ca/en/places/piscine-rene-goupil",
+      "name": "Piscine René-Goupil",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "piscine-rosemont",
+      "url": "https://montreal.ca/en/places/piscine-rosemont",
+      "name": "Piscine Rosemont",
+      "borough": "Rosemont–La Petite-Patrie"
+    },
+    {
+      "source_id": "piscine-roussin",
+      "url": "https://montreal.ca/en/places/piscine-roussin",
+      "name": "Piscine Roussin",
+      "borough": "Rivière-des-Prairies–Pointe-aux-Trembles"
+    },
+    {
+      "source_id": "piscine-saint-charles",
+      "url": "https://montreal.ca/en/places/piscine-saint-charles",
+      "name": "Piscine Saint-Charles",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "piscine-saint-henri",
+      "url": "https://montreal.ca/en/places/piscine-saint-henri",
+      "name": "Piscine Saint-Henri",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "piscine-saint-roch",
+      "url": "https://montreal.ca/en/places/piscine-saint-roch",
+      "name": "Piscine Saint-Roch",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "piscine-schubert",
+      "url": "https://montreal.ca/en/places/piscine-schubert",
+      "name": "Piscine Schubert",
+      "borough": "Le Plateau-Mont-Royal"
+    },
+    {
+      "source_id": "piscine-sophie-barat",
+      "url": "https://montreal.ca/en/places/piscine-sophie-barat",
+      "name": "Piscine Sophie-Barat",
+      "borough": "Ahuntsic-Cartierville"
+    },
+    {
+      "source_id": "piscinette",
+      "url": "https://montreal.ca/en/places/piscinette",
+      "name": "Piscinette",
+      "borough": "Ville-Marie"
+    },
+    {
+      "source_id": "pool-association-sportive-et-communautaire-du-centre-sud",
+      "url": "https://montreal.ca/en/places/pool-association-sportive-et-communautaire-du-centre-sud",
+      "name": "Pool at the Association sportive et communautaire du Centre-Sud",
+      "borough": "Ville-Marie"
+    },
+    {
+      "source_id": "pool-beurling-academy",
+      "url": "https://montreal.ca/en/places/pool-beurling-academy",
+      "name": "Pool at Beurling Academy",
+      "borough": "Verdun"
+    },
+    {
+      "source_id": "pool-cegep-du-vieux-montreal",
+      "url": "https://montreal.ca/en/places/pool-cegep-du-vieux-montreal",
+      "name": "Pool at the Cégep du Vieux Montréal",
+      "borough": "Ville-Marie"
+    },
+    {
+      "source_id": "pool-centre-du-plateau",
+      "url": "https://montreal.ca/en/places/pool-centre-du-plateau",
+      "name": "Pool at the Centre du Plateau",
+      "borough": "Le Plateau-Mont-Royal"
+    },
+    {
+      "source_id": "pool-centre-gadbois",
+      "url": "https://montreal.ca/en/places/pool-centre-gadbois",
+      "name": "Pool at the Centre Gadbois",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "pool-centre-jean-claude-malepart",
+      "url": "https://montreal.ca/en/places/pool-centre-jean-claude-malepart",
+      "name": "Pool at the Centre Jean-Claude-Malépart",
+      "borough": "Ville-Marie"
+    },
+    {
+      "source_id": "pool-centre-sportif-cote-des-neiges",
+      "url": "https://montreal.ca/en/places/pool-centre-sportif-cote-des-neiges",
+      "name": "Pool at the Centre sportif Côte-des-Neiges",
+      "borough": "Côte-des-Neiges–Notre-Dame-de-Grâce"
+    },
+    {
+      "source_id": "pool-centre-sportif-de-notre-dame-de-grace",
+      "url": "https://montreal.ca/en/places/pool-centre-sportif-de-notre-dame-de-grace",
+      "name": "Pool at the Centre sportif de Notre-Dame-de-Grâce",
+      "borough": "Côte-des-Neiges–Notre-Dame-de-Grâce"
+    },
+    {
+      "source_id": "pool-college-sainte-anne-sports-complex",
+      "url": "https://montreal.ca/en/places/pool-college-sainte-anne-sports-complex",
+      "name": "Pool at the Collège Sainte-Anne sports complex",
+      "borough": "Lachine"
+    },
+    {
+      "source_id": "pool-complexe-sportif-de-lecole-secondaire-danjou",
+      "url": "https://montreal.ca/en/places/pool-complexe-sportif-de-lecole-secondaire-danjou",
+      "name": "Pool at the Complexe sportif de l'école secondaire d'Anjou",
+      "borough": "Anjou"
+    },
+    {
+      "source_id": "pool-complexe-sportif-du-college-de-bois-de-boulogne",
+      "url": "https://montreal.ca/en/places/pool-complexe-sportif-du-college-de-bois-de-boulogne",
+      "name": "Pool at the Complexe sportif du collège de Bois-de-Boulogne",
+      "borough": "Ahuntsic-Cartierville"
+    },
+    {
+      "source_id": "pool-villeray",
+      "url": "https://montreal.ca/en/places/pool-villeray",
+      "name": "Pool Villeray",
+      "borough": "Villeray–Saint-Michel–Parc-Extension"
+    },
+    {
+      "source_id": "pools-complexe-sportif-de-saint-laurent",
+      "url": "https://montreal.ca/en/places/pools-complexe-sportif-de-saint-laurent",
+      "name": "Pools at the Complexe sportif de Saint-Laurent",
+      "borough": "Saint-Laurent"
+    },
+    {
+      "source_id": "quintal-swimming-pool",
+      "url": "https://montreal.ca/en/places/quintal-swimming-pool",
+      "name": "Quintal Swimming Pool",
+      "borough": "Ville-Marie"
+    },
+    {
+      "source_id": "square-sir-george-etienne-cartier-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/square-sir-george-etienne-cartier-outdoor-swimming-pool",
+      "name": "Square Sir-George-Étienne-Cartier outdoor swimming pool",
+      "borough": "Le Sud-Ouest"
+    },
+    {
+      "source_id": "valleycrest-outdoor-pool-grier-park",
+      "url": "https://montreal.ca/en/places/valleycrest-outdoor-pool-grier-park",
+      "name": "Valleycrest outdoor pool at Grier park",
+      "borough": "Pierrefonds-Roxboro"
+    },
+    {
+      "source_id": "versailles-outdoor-swimming-pool",
+      "url": "https://montreal.ca/en/places/versailles-outdoor-swimming-pool",
+      "name": "Versailles outdoor swimming pool",
+      "borough": "Pierrefonds-Roxboro"
+    }
+  ]
+}

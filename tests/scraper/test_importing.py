@@ -1,0 +1,234 @@
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
+from sqlmodel import Session, select
+
+from app.models.pool import (
+    Access,
+    Audience,
+    ClosureSource,
+    DayOfWeek,
+    OpeningHours,
+    Pool,
+    PoolType,
+    Region,
+    SlotSource,
+    SwimPeriod,
+    SwimSlot,
+)
+from app.models.scraper import PageSnapshot
+from app.scraper.checking import check_due
+from app.scraper.importing import ImportReport, import_pending
+from app.scraper.store import current_snapshot
+from tests.scraper.fakes import POOLS, FakeSite, add_target, page
+
+NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
+MARQUETTE = "piscine-pere-marquette"
+
+
+def sync(session: Session, site: FakeSite, when: datetime = NOW, **options) -> ImportReport:
+    """One scraper run: check every due page, then import what changed."""
+    check_due(session, site, now=lambda: when)
+    return import_pending(session, now=when, **options)
+
+
+def one_pool(session: Session, slug: str) -> tuple[FakeSite, Pool]:
+    site = FakeSite()
+    site.serve(add_target(session, slug))
+    sync(session, site)
+    return site, session.exec(select(Pool).where(Pool.source_id == slug)).one()
+
+
+def count(session: Session, model: type) -> int:
+    return len(session.exec(select(model)).all())
+
+
+def test_import_fills_the_pool_and_its_lookups(session: Session):
+    _, pool = one_pool(session, MARQUETTE)
+
+    assert pool.name == "Piscine Père-Marquette"
+    assert pool.source_url == f"https://montreal.ca/en/places/{MARQUETTE}"
+    assert (pool.street_address, pool.postal_code) == ("1600 Rue de Drucourt", "H2G1N6")
+    assert (pool.latitude, pool.longitude) == (45.541125, -73.595401)
+    assert pool.last_verified_at == NOW
+    region = session.get(Region, pool.region_id)
+    pool_type = session.get(PoolType, pool.pool_type_id)
+    assert (region.code, region.name) == ("RPP", "Rosemont–La Petite-Patrie")
+    assert (pool_type.code, pool_type.name) == ("PISI", "Indoor swimming pool")
+    # Only the free text can tell these; they wait for the notes step.
+    assert pool.access is Access.UNKNOWN
+    assert pool.closure_notice is None
+
+
+def test_import_writes_periods_slots_and_hours_from_the_page(session: Session):
+    _, pool = one_pool(session, MARQUETTE)
+
+    (period,) = session.exec(select(SwimPeriod)).all()
+    assert (period.activity, period.label) == ("Open swim", "Regular schedule")
+    assert (period.valid_from, period.valid_until) == (date(2026, 8, 31), date(2026, 12, 23))
+    slots = session.exec(select(SwimSlot)).all()
+    assert len(slots) == 30
+    assert {slot.source for slot in slots} == {SlotSource.PAGE}
+    (cancelled,) = [slot for slot in slots if slot.is_cancelled]
+    assert (cancelled.weekday, cancelled.start_time, cancelled.audience) == (
+        DayOfWeek.MONDAY,
+        time(19, 30),
+        Audience.FAMILIES,
+    )
+    assert count(session, OpeningHours) == 7
+    snapshot = session.exec(select(PageSnapshot)).one()
+    assert pool.source_snapshot_id == period.source_snapshot_id == snapshot.id
+    assert snapshot.imported_at == NOW
+
+
+@pytest.mark.parametrize("page_file", sorted(POOLS.glob("*.html")), ids=lambda p: p.stem)
+def test_every_saved_page_imports(session: Session, page_file):
+    site = FakeSite()
+    site.serve(add_target(session, page_file.stem))
+
+    report = sync(session, site)
+
+    assert report.summary()["imported"] == 1, report.outcomes
+
+
+def test_pool_without_a_postal_code_is_imported_without_one(session: Session):
+    site = FakeSite()
+    target = add_target(session, MARQUETTE)
+    # As on a few real pages: the schema.org block says the postal code is null.
+    site.serve(target, page(MARQUETTE).replace('"postalCode":"H2G1N6"', '"postalCode":null'))
+
+    report = sync(session, site)
+
+    assert report.summary()["imported"] == 1, report.outcomes
+    pool = session.exec(select(Pool)).one()
+    assert (pool.street_address, pool.postal_code) == ("1600 Rue de Drucourt", None)
+
+
+def test_pools_share_regions_and_types(session: Session):
+    site = FakeSite()
+    for slug in (
+        "centre-aquatique-de-riviere-des-prairies",
+        "parc-hans-selye-outdoor-swimming-pool",
+    ):
+        site.serve(add_target(session, slug))
+
+    sync(session, site)
+
+    assert [region.code for region in session.exec(select(Region)).all()] == ["RDPPAT"]
+    assert {t.code for t in session.exec(select(PoolType)).all()} == {"PISI", "PIEX"}
+
+
+def test_closure_alert_becomes_the_pools_closure_notice(session: Session):
+    site, pool = one_pool(session, "parc-hartenstein-outdoor-swimming-pool")
+    assert pool.closure_notice == "Temporarily closed: Closed for renovation."
+    assert pool.closure_source is ClosureSource.PAGE_ALERT
+
+    reopened = page(pool.source_id).replace("alert-warning", "alert-gone")
+    site.pages[pool.source_url] = reopened
+    sync(session, site, when=NOW + timedelta(days=8))  # off-season outdoor pool: weekly
+
+    assert (pool.closure_notice, pool.closure_source) == (None, None)
+
+
+def test_nothing_to_do_when_the_page_did_not_change(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    # Stamped by the real clock (the column's onupdate), so compare it with itself,
+    # never with the test's fixed NOW.
+    updated_at = pool.updated_at
+    tomorrow = NOW + timedelta(days=1)
+
+    report = sync(session, site, when=tomorrow)
+
+    assert report.summary() == {
+        "imported": 0, "held": 0, "still_held": 0, "up_to_date": 1, "notes_applied": 0,
+    }  # fmt: skip
+    session.refresh(pool)
+    assert pool.last_verified_at == tomorrow  # checked again, so verified again
+    assert pool.updated_at == updated_at  # ...but not changed
+
+
+def test_changed_page_replaces_the_schedule_instead_of_adding_to_it(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    uncancelled = page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "")
+    site.pages[pool.source_url] = uncancelled.replace("text-danger-reversed", "")
+
+    report = sync(session, site, when=NOW + timedelta(days=1))
+
+    assert report.summary()["imported"] == 1
+    assert count(session, Pool) == 1 and count(session, SwimPeriod) == 1
+    slots = session.exec(select(SwimSlot)).all()
+    assert len(slots) == 30 and not any(slot.is_cancelled for slot in slots)
+    assert count(session, OpeningHours) == 7
+
+
+def test_what_the_notes_step_learned_survives_a_structured_import(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    pool.access = Access.FREE
+    pool.closure_notice = "undergoing renovations"
+    pool.closure_source = ClosureSource.DESCRIPTION
+    session.add(pool)
+    site.pages[pool.source_url] = page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "")
+
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    assert pool.access is Access.FREE
+    assert pool.closure_source is ClosureSource.DESCRIPTION
+
+
+def test_page_that_lost_its_timetable_is_held_and_the_old_data_stays(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    # The timetable cards stop being recognisable, as after a redesign of the site.
+    site.pages[pool.source_url] = page(MARQUETTE).replace("wrapper-complex", "wrapper-new")
+
+    report = sync(session, site, when=NOW + timedelta(days=1))
+
+    (outcome,) = report.outcomes
+    assert outcome.result == "held"
+    assert outcome.detail.startswith("timetable shrank from 30 slots to 0")
+    assert count(session, SwimSlot) == 30  # yesterday's data is still served
+    target_snapshot = session.exec(
+        select(PageSnapshot).where(PageSnapshot.import_error.is_not(None))  # type: ignore[union-attr]
+    ).one()
+    assert target_snapshot.imported_at is None
+
+    again = sync(session, site, when=NOW + timedelta(days=2))
+    assert again.summary() == {
+        "imported": 0, "held": 0, "still_held": 1, "up_to_date": 0, "notes_applied": 0,
+    }  # fmt: skip
+
+    forced = import_pending(session, force=[MARQUETTE], now=NOW + timedelta(days=2))
+    assert forced.summary()["imported"] == 1
+    assert count(session, SwimSlot) == 0
+    assert target_snapshot.import_error is None
+
+
+def test_one_bad_page_does_not_block_the_others(session: Session):
+    site = FakeSite()
+    bad = add_target(session, MARQUETTE)
+    good = add_target(session, "piscine-pierre-lorange")
+    site.serve(bad, page(MARQUETTE).replace("45.541125", "4.5"))
+    site.serve(good)
+
+    report = sync(session, site)
+
+    assert {o.source_id: o.result for o in report.outcomes} == {
+        MARQUETTE: "held",
+        "piscine-pierre-lorange": "imported",
+    }
+    assert [pool.source_id for pool in session.exec(select(Pool)).all()] == [
+        "piscine-pierre-lorange"
+    ]
+    held = current_snapshot(session, bad)
+    assert held.import_error == "latitude 4.5 is not in Montreal"
+
+
+def test_inactive_targets_are_not_imported(session: Session):
+    site = FakeSite()
+    target = add_target(session, MARQUETTE)
+    site.serve(target)
+    check_due(session, site, now=lambda: NOW)
+    target.is_active = False
+
+    report = import_pending(session, now=NOW)
+
+    assert report.outcomes == [] and count(session, Pool) == 0

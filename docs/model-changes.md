@@ -1,0 +1,133 @@
+# Model changes
+
+Every change to a table or a model (new table, new or renamed column, type change,
+removed column) is recorded here with its reasoning, in the same commit as the change.
+Newest first. Also update `docs/uml.drawio` when the change shows up in the diagram.
+
+Entry format: date, title, component and migration, then **What**, **Why** and anything
+a reader of the data needs to know (**Effect**).
+
+---
+
+## 2026-11-17: `pool.postal_code` is optional
+
+Component: `api` · Migration: `3923de3e89d7` · Table owner: Edward
+
+**What:** `pool.postal_code` accepts NULL, and the model field is `str | None`.
+
+**Why:** the first full run over all 103 pages held back 5 pools with "the page has no
+postal code". Their pages really publish none: the schema.org block says
+`"postalCode": null`, and no postal code appears anywhere in the HTML
+(`parc-de-verdelles`, `parc-john-f-kennedy`, `parc-ladauversiere`,
+`parc-saint-laurent-arr-saint-laurent`, `pool-centre-sportif-cote-des-neiges`). A required
+column turned "the city didn't say" into "this pool can't be shown", for a field the app
+doesn't need to find a pool: the coordinates are there. Storing NULL follows the data
+goal "unknown is not none": an invented or empty-string postal code would look like data.
+
+**Effect:** existing rows keep their postal codes. The app must handle a pool without
+one (show the street address alone). The scraper's import no longer requires it (same
+day, `scraper` commit).
+
+## 2026-11-16: snapshots share notes jobs
+
+Component: `scraper` · Migration: `f025de0781b9`
+
+**What:** `page_snapshot.llm_job_id` loses its unique constraint (it keeps a plain index),
+and `page_snapshot.notes_imported_at` is added.
+
+**Why:** the constraint meant "one job per page version", from when a job read the whole
+page. A job now reads only the free text, and most new versions of a page change the
+timetable, not the text. Two versions with the same `notes_hash` must be able to point at
+the same job, or every new cancellation would cost a model call for text that was already
+read. "Never pay twice" is now enforced by looking up the `notes_hash` before queueing.
+
+`notes_imported_at` is separate from `imported_at` because the two happen at different
+times: the structured data is imported as soon as the page is parsed, the notes only
+after the worker has run the job (minutes or, when quota is short, a day later).
+
+**Effect:** none on existing rows (the table was empty). `tests/models` still checks that
+the snapshot points to the job and survives the job's deletion.
+
+## 2026-11-16: snapshot pipeline columns
+
+Component: `scraper` · Migration: `4336dbd05bd7`
+
+**What:** `page_snapshot` gains `raw_html`, `parsed`, `parser_version`, `data_hash`,
+`notes_hash` and `import_error`. `scrape_target` gains `last_error`. The meaning of two
+existing columns is narrowed: `content_hash` now identifies a version by its *parsed*
+content, and `content` holds only the free text a model reads.
+
+**Why:**
+
+- `raw_html` (gzip): the data goal is "traceable". With the page itself stored, any
+  catalog value can be checked against its source, and old pages can be parsed again
+  when the parser improves, without fetching them again.
+- `parsed` + `parser_version`: the import step reads the parser's output from here
+  instead of parsing twice, and the version shows which rows older rules produced.
+- `data_hash` / `notes_hash`: two fingerprints, because the two kinds of change cost
+  different things. A new cancellation changes only the data (re-import, free). A
+  reworded description changes only the notes (one model call).
+- `content_hash` over parsed content, not page text: every page says "Opened today
+  7:00 am" or "Closed today", so a hash of the text would call all 103 pages changed
+  every single day.
+- `import_error`: a version that fails validation is held instead of imported. Storing
+  the reason lets health report it, and stops the import from retrying it every run.
+- `scrape_target.last_error`: `consecutive_failures` says a page is failing; this says why.
+
+**Effect:** the new `page_snapshot` columns are required with no default. That is safe
+only because the table was empty (checked on the shared database before writing the
+migration). `import_error` and `last_error` are optional and start empty.
+
+## 2026-11-11: catalog and account tables created
+
+Component: `api` · Migration: `6c113802097f` · Author: Edward (logged after the merge;
+this file didn't exist on his branch)
+
+**What:** the catalog the API serves (`region`, `pool_type`, `pool`, `opening_hours`,
+`swim_period`, `swim_slot`, `pool_note`) and the account tables (`profile`,
+`user_schedule`).
+
+**Why:** the catalog follows the design in ARCHITECTURE.md ("Catalog data model"): facts
+from the page, the raw label next to each parsed value, and a pointer from every row to
+the `page_snapshot` (or `llm_job`) it came from. Children are deleted with their pool;
+regions, types, snapshots and jobs can't be deleted from under a row that uses them
+(`RESTRICT`). `profile.id` is the Supabase Auth user id, with no foreign key because the
+`auth` schema belongs to Supabase.
+
+**Effect:** nothing seeds `region` or `pool_type`; the scraper's import creates those rows
+from the codes on each page. Open points from review: `profile.avatar_url` is required
+(a new user has none), `pool_note.llm_job_id` blocks deleting old jobs, and a pool can't
+be marked as retired.
+
+## 2026-11-09: `scrape_target.is_listed` renamed to `is_active`
+
+Component: `scraper` · Migration: `f5b560f27f8e`
+
+**What:** the column is renamed. It now means "the scraper keeps checking this page".
+
+**Why:** `is_listed` was named for discovery by crawling the montreal.ca listing.
+montreal.ca's robots.txt forbids bots on the filtered listing (`Disallow: /*?*mtl_*`), so
+discovery uses a seed list kept in the repo instead (ARCHITECTURE.md, "Discovery").
+A target now becomes inactive when its pool leaves the seed list, or (from the fetch step)
+when its page returns 404/410. "Listed" no longer describes either.
+
+**Effect:** existing values are kept (`alter_column` rename, not drop and add).
+Inactive targets are never deleted, so their snapshots stay as history.
+
+## 2026-11-08: `page_snapshot` and `scrape_target` created
+
+Component: `scraper` · Migration: `b130dfd0a0e7`
+
+**Why:** the scraper's own bookkeeping, kept out of the catalog so its internals can change
+without touching what the iOS app reads. `page_snapshot.llm_job_id` points from the
+producer to its job (never the reverse) so `llm_job` stays generic; `imported_at` marks
+which results the import step has consumed.
+
+## 2026-11-08: `llm_job` and `llm_quota_usage` created
+
+Component: `llm` · Migration: `1ac153b3272e`
+
+**Why:** a queue in Postgres lets model calls wait for quota instead of failing, shared by
+every producer (scraper, plan generator). `kind` and `budget` are plain text so the table
+never has to know which producers exist; `input` is self-contained so the worker never
+reads producer tables, and can be cleared after delivery for privacy.

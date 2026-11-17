@@ -1,0 +1,49 @@
+User-Agent: *
+
+Disallow: /en/search?*
+Disallow: /recherche?*
+
+Disallow: /*?*q=*
+
+# Disallow: /*?arrondissement=*
+
+Disallow: /*?*dc_*
+Disallow: /*?*sioc_*
+Disallow: /*?*mtl_*
+
+### Calendriers
+
+# prévenir le crawling dans les calendriers thématiques - on le fait déjà dans le calendrier global
+Disallow: /calendrier-culturel?*
+Disallow: /calendrier-expositions?*
+Disallow: /calendrier-loisirs-et-sports?*
+Disallow: /calendrier-participation-publique?*
+Disallow: /calendrier-vie-de-quartier?*
+
+Disallow: /en/arts-and-culture-calendar?*
+Disallow: /en/exhibitions-calendar?*
+Disallow: /en/sports-and-recreation-calendar?*
+Disallow: /en/public-participation-calendar?*
+Disallow: /en/neighbourhood-life-calendar?*
+
+### règles par "section" du site
+
+# Avis et alertes - ne pas indexer les alertes
+# = on bloque tout à partir d'une "recherche", incluant la pagination
+Disallow: /avis-et-alertes?*
+Disallow: /alertes/*
+Disallow: /en/notices-and-alerts?page=*
+Disallow: /en/alerts/*
+
+# Règlements (SN) ne pas indexer les règlements
+# = on bloque tout à partir d'une "recherche", incluant la pagination
+Disallow: /*reglements-municipaux/recherche*
+
+### règles diverses - en vrac
+
+Disallow: /*?fbclid*
+
+### Ajout du fichier sitemap.xml
+
+# En attente d'un fichier optimisé et mis à jour
+# Sera également renseigné dans la Google Search Console
