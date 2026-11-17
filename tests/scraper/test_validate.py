@@ -37,6 +37,10 @@ def test_missing_details_are_named():
     assert problems == ["the page has no address", "the page has no borough"]
 
 
+def test_a_page_without_a_postal_code_can_be_imported():
+    assert problems_for_import(pool(postal_code=None)) == []
+
+
 def test_coordinates_must_be_in_montreal():
     assert problems_for_import(pool(latitude=0.0, longitude=0.0)) == [
         "latitude 0.0 is not in Montreal",

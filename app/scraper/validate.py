@@ -13,9 +13,10 @@ LONGITUDE = (-74.1, -73.3)
 # Below this many slots, "lost more than half" is just noise.
 MIN_SLOTS_FOR_REGRESSION = 4
 
+# What the app can't do without. The postal code isn't here: some pages publish none
+# (docs/model-changes.md, 2026-11-17), and the coordinates are enough to find the pool.
 _REQUIRED = {
     "street_address": "address",
-    "postal_code": "postal code",
     "latitude": "latitude",
     "longitude": "longitude",
     "region_code": "borough",

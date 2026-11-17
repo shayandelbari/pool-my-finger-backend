@@ -91,6 +91,19 @@ def test_every_saved_page_imports(session: Session, page_file):
     assert report.summary()["imported"] == 1, report.outcomes
 
 
+def test_pool_without_a_postal_code_is_imported_without_one(session: Session):
+    site = FakeSite()
+    target = add_target(session, MARQUETTE)
+    # As on a few real pages: the schema.org block says the postal code is null.
+    site.serve(target, page(MARQUETTE).replace('"postalCode":"H2G1N6"', '"postalCode":null'))
+
+    report = sync(session, site)
+
+    assert report.summary()["imported"] == 1, report.outcomes
+    pool = session.exec(select(Pool)).one()
+    assert (pool.street_address, pool.postal_code) == ("1600 Rue de Drucourt", None)
+
+
 def test_pools_share_regions_and_types(session: Session):
     site = FakeSite()
     for slug in (
