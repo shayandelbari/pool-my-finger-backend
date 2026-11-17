@@ -1512,7 +1512,7 @@
         <mxCell id="cls_Pool_6" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="street_address&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
           <mxGeometry y="156" width="260" height="21" as="geometry" />
         </mxCell>
-        <mxCell id="cls_Pool_7" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="postal_code&lt;font color=&quot;#8a8a8a&quot;&gt;: text&lt;/font&gt;" vertex="1">
+        <mxCell id="cls_Pool_7" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="postal_code&lt;font color=&quot;#8a8a8a&quot;&gt;: text?&lt;/font&gt;" vertex="1">
           <mxGeometry y="177" width="260" height="21" as="geometry" />
         </mxCell>
         <mxCell id="cls_Pool_8" parent="cls_Pool" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=10;fontSize=12;fontFamily=Helvetica;" value="latitude&lt;font color=&quot;#8a8a8a&quot;&gt;: double&lt;/font&gt;" vertex="1">

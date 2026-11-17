@@ -9,6 +9,25 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-17: `pool.postal_code` is optional
+
+Component: `api` · Migration: `3923de3e89d7` · Table owner: Edward
+
+**What:** `pool.postal_code` accepts NULL, and the model field is `str | None`.
+
+**Why:** the first full run over all 103 pages held back 5 pools with "the page has no
+postal code". Their pages really publish none: the schema.org block says
+`"postalCode": null`, and no postal code appears anywhere in the HTML
+(`parc-de-verdelles`, `parc-john-f-kennedy`, `parc-ladauversiere`,
+`parc-saint-laurent-arr-saint-laurent`, `pool-centre-sportif-cote-des-neiges`). A required
+column turned "the city didn't say" into "this pool can't be shown", for a field the app
+doesn't need to find a pool: the coordinates are there. Storing NULL follows the data
+goal "unknown is not none": an invented or empty-string postal code would look like data.
+
+**Effect:** existing rows keep their postal codes. The app must handle a pool without
+one (show the street address alone). The scraper's import no longer requires it (same
+day, `scraper` commit).
+
 ## 2026-11-16: snapshots share notes jobs
 
 Component: `scraper` · Migration: `f025de0781b9`

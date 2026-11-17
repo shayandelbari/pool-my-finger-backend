@@ -195,6 +195,8 @@ def test_new_catalog_rows_start_unset_where_the_page_may_omit_them():
 
     assert pool.phone is None
     assert pool.closure_source is None
+    assert Pool.__table__.c.postal_code.nullable is True  # type: ignore[attr-defined]
+    assert pool.model_copy(update={"postal_code": None}).postal_code is None
     assert period.valid_until is None
     assert slot.is_cancelled is False
     assert hours.weekday is None
