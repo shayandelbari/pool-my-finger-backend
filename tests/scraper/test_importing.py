@@ -119,6 +119,9 @@ def test_closure_alert_becomes_the_pools_closure_notice(session: Session):
 
 def test_nothing_to_do_when_the_page_did_not_change(session: Session):
     site, pool = one_pool(session, MARQUETTE)
+    # Stamped by the real clock (the column's onupdate), so compare it with itself,
+    # never with the test's fixed NOW.
+    updated_at = pool.updated_at
     tomorrow = NOW + timedelta(days=1)
 
     report = sync(session, site, when=tomorrow)
@@ -128,7 +131,7 @@ def test_nothing_to_do_when_the_page_did_not_change(session: Session):
     }  # fmt: skip
     session.refresh(pool)
     assert pool.last_verified_at == tomorrow  # checked again, so verified again
-    assert pool.updated_at < tomorrow  # ...but not changed
+    assert pool.updated_at == updated_at  # ...but not changed
 
 
 def test_changed_page_replaces_the_schedule_instead_of_adding_to_it(session: Session):
