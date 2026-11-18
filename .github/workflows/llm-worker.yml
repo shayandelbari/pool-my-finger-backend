@@ -1,0 +1,41 @@
+# The LLM worker (app/llm): runs queued jobs within the free daily quota.
+# It starts after each scraper run (which is when new jobs appear) and once just after
+# Gemini's daily reset (midnight Pacific), for jobs that were waiting for quota.
+# Its results reach the catalog at the scraper's next import, within the hour.
+name: LLM worker
+
+on:
+  workflow_run:
+    workflows: [Scraper]
+    types: [completed]
+  schedule:
+    - cron: "11 8 * * *" # 08:11 UTC: after midnight Pacific (07:00 UTC in summer, 08:00 in winter)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-worker # one worker at a time, so the per-minute pacing holds
+  cancel-in-progress: false
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: # DB_PORT and DB_DATABASE keep their defaults (5432, postgres)
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      GEMINI_API_KEY_SCRAPER: ${{ secrets.GEMINI_API_KEY_SCRAPER }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v8.3.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Run queued jobs
+        run: uv run python -m app.llm work --minutes 12
+      - name: Queue and quota after the run
+        if: ${{ !cancelled() }}
+        run: uv run python -m app.llm status
