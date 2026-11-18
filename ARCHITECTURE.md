@@ -328,6 +328,35 @@ Times are Montreal wall-clock (`time` + `date`, no time zone); the API combines 
 shows a dated exception: cancellations are a slot flag, closed ranges are
 `opening_hours.is_closed`, and holiday notes are `pool_note`s.
 
+### Reading the data (rules for the API's read routes)
+
+The catalog stores what the page says; these rules turn it into "can I swim there on
+this date". They belong in the read routes, not in the import, so they can change
+without re-scraping.
+
+- **Periods that have ended are kept** (the page still lists them). Filter by
+  `valid_from <= date <= valid_until`.
+- **A cancelled slot is cancelled for one occurrence: the first one after the pool's
+  `last_verified_at`.** The page marks a weekly row " - Cancelled" without saying which
+  week. From how the city uses the mark (Shayan, Nov 18): it means the next occurrence,
+  and a mark that is still there after that occurrence has passed means the following
+  one is cancelled too. Every check re-reads the page and every import replaces the
+  slots, so a slot is flagged only if the latest check still saw the mark, and
+  `last_verified_at` is when that check happened. Examples, for a Wednesday slot:
+  - Checked Tuesday with the mark: Wednesday is cancelled.
+  - Checked Thursday, mark still there: next Wednesday is cancelled (it is ongoing).
+  - Checked Thursday, mark gone: the import clears it; nothing is cancelled.
+  - No check since Tuesday (the scheduler stopped): only that Wednesday is shown as
+    cancelled; once it has passed, the app claims nothing. Less known, less shown.
+
+  If the city removes a mark a day late, a check in between briefly marks the next week
+  too, until the next check (within 6 hours). Week-by-week periods (Claude-Robillard)
+  date their cancellations exactly, and the rule gives the same answer for them.
+- **`swim_slot.notice`** is shown as a small flag on the slot ("may be affected"), with
+  the city's sentence one tap away. It never hides the slot.
+- **"Open now"** is computed from `opening_hours` (with `is_closed` ranges) and the
+  closure fields, never stored.
+
 Who writes what in the catalog:
 
 - **Structured import** (from the parser): everything except the fields below. It
