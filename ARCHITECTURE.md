@@ -248,12 +248,31 @@ Three commands, each safe to run again at any time (`python -m app.scraper ...`)
 `PARSER_VERSION` goes up when parsing rules change. A snapshot parsed by an older version
 is fetched in full once (no conditional request), so it gets parsed again.
 
-Planned on GitHub Actions (not set up yet): the scraper workflow on a cron schedule
-(`check`, then `import`), and the worker workflow on the `workflow_run` trigger so it
-starts when a scraper run finishes. The notes of a changed page are then applied by the
-next scraper run. Each run gets a time budget (`--minutes`), a `concurrency` group so
-runs never overlap, and `workflow_dispatch` for manual runs. The regular database
-activity also keeps the Supabase free project from being paused for inactivity.
+### Scheduled runs (GitHub Actions)
+
+Three workflows in `.github/workflows/`:
+
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | Every push and pull request | `ruff format --check`, `ruff check`, `pytest`. No secrets, so database tests skip. |
+| `scraper.yml` | Every hour at minute 17, and by hand | `discover`, `check --minutes 20`, then `import` (also after a check that stopped early, so fetched pages aren't wasted) |
+| `llm-worker.yml` | After each scraper run (`workflow_run`), daily at 08:11 UTC (after Gemini's midnight-Pacific reset), and by hand | `work --minutes 12`, then `status` |
+
+The notes of a changed page reach the catalog at the next scraper run's `import`, within
+the hour. Each workflow has a `concurrency` group so two runs never overlap, a time
+budget, and `workflow_dispatch` for manual runs. The hourly database activity also keeps
+the Supabase free project from being paused for inactivity.
+
+Things that come with GitHub's scheduler:
+
+- Scheduled and `workflow_run` workflows run only from the **default branch** (`master`).
+- Scheduled runs are free on public repositories. GitHub pauses them after 60 days
+  without a commit to the repository; the overdue check in `/health/scraper` shows it.
+- Start times drift by a few minutes when GitHub is busy, which is why the cron avoids
+  minute 0, and why "overdue" allows three missed runs.
+- Secrets (repository Settings > Secrets and variables > Actions): `DB_HOST`, `DB_USER`,
+  `DB_PASSWORD` (the Supabase **session pooler**, the same values as `.env`; the direct
+  host is IPv6-only and runners use IPv4), and `GEMINI_API_KEY_SCRAPER` for the worker.
 
 ### Plan generator (interactive)
 
@@ -362,19 +381,16 @@ commit per component, in dependency order.
   reservation · model client (Gemini over REST, fake for tests) · worker, health, CLI
 - `scraper`: target and snapshot tables · seed list and discovery · robots.txt matcher ·
   polite HTTP client · page parser · re-check policy · check step and snapshots ·
-  validation · catalog import · `extract_pool_notes` kind · notes import
+  validation · catalog import · `extract_pool_notes` kind · notes import · first full run
+  (103 pages) and its review · 6-hour re-checks and the overdue health check
+- `scraper` / `llm`: GitHub Actions workflows (CI, hourly scraper, worker)
 - `api`: catalog and account tables (Edward) · `/health/scraper` · `/health/llm`
 
 **Next**
 
-1. Run it for real: apply the migrations, `check --limit 5`, look at the snapshots and
-   the imported rows, then let it run over all 103 pages. Expect parser warnings on
-   layouts the seven saved pages didn't cover; each one becomes a fixture and a test.
-2. `scraper` / `llm`: GitHub Actions workflows (needs the repo's secrets, and a public
-   repo for free scheduled runs).
-3. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score),
+1. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score),
    run against the real model. Until then the prompt is untested against a real model.
-4. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
-5. `scraper`: optional new-pool check against the city's open data.
+2. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
+3. `scraper`: optional new-pool check against the city's open data.
 
 **Later**: plan generator (`api` / `llm`: preview, consent, job, run with `run_job_now`).

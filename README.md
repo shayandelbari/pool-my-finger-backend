@@ -71,11 +71,20 @@ uv run python -m app.llm status
 ```
 
 Run `import` again afterwards to apply the results. `/health/llm` shows the queue and quota use.
+### Scheduled runs
+
+On GitHub, `.github/workflows/` runs the tests on every push, the scraper every hour and
+the LLM worker after each scraper run. They need the repository secrets `DB_HOST`,
+`DB_USER`, `DB_PASSWORD` and `GEMINI_API_KEY_SCRAPER` (Settings > Secrets and variables >
+Actions), and scheduled runs only start from `master`. Details in
+[ARCHITECTURE.md](ARCHITECTURE.md#scheduled-runs-github-actions).
+
 How the pieces fit together is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Project layout
 
 ```
+.github/workflows/ # CI, the hourly scraper and the LLM worker
 app/
   main.py         # creates the FastAPI app and includes routers
   core/config.py  # settings from environment variables / .env
