@@ -40,7 +40,11 @@ def test_parse_clock_rejects_what_it_does_not_understand(text: str):
         ("For children (Ages 9 and under)", (Audience.CHILDREN, None, 9)),
         ("For children (Ages 6 to 12)", (Audience.CHILDREN, 6, 12)),
         ("For lane swimming", (Audience.LANE_SWIMMING, None, None)),
-        ("For seniors (Ages 55 and over)", (Audience.OTHER, 55, None)),
+        ("For seniors", (Audience.SENIORS, None, None)),
+        ("For seniors (Ages 50 and over)", (Audience.SENIORS, 50, None)),
+        ("Pour les aînés (65 ans et plus)", (Audience.SENIORS, None, None)),
+        ("For girls and women", (Audience.OTHER, None, None)),
+        ("For the transgender community", (Audience.OTHER, None, None)),
     ],
 )
 def test_classify_audience(label: str, expected: tuple):

@@ -9,6 +9,8 @@ _KEYWORDS: list[tuple[Audience, tuple[str, ...]]] = [
     (Audience.LANE_SWIMMING, ("lane", "lap ", "laps", "length")),
     (Audience.FAMILIES, ("famil",)),
     (Audience.CHILDREN, ("child", "kid", "youth")),
+    # Before adults: "seniors" pages give an age (50, 55 or 65 and over), not "adults".
+    (Audience.SENIORS, ("senior", "aîné", "âge d'or")),
     (Audience.ADULTS, ("adult",)),
     (Audience.EVERYONE, ("everyone", "all ages", "general public")),
 ]

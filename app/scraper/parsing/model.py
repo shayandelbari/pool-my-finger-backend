@@ -10,7 +10,7 @@ from app.models.pool import Audience, DayOfWeek
 
 # Bump when parsing rules change, so snapshots parsed by older rules can be found and
 # parsed again from their stored HTML.
-PARSER_VERSION = 1
+PARSER_VERSION = 2  # 2: seniors audience
 
 
 class ParseError(Exception):
