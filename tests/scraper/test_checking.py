@@ -40,7 +40,7 @@ def test_first_check_stores_the_page_and_what_was_parsed(session: Session):
     assert "[description]" in snapshot.content
     assert (target.last_checked_at, target.last_changed_at) == (NOW, NOW)
     assert target.last_content_hash == snapshot.content_hash
-    assert target.next_check_at == NOW + timedelta(days=1)
+    assert target.next_check_at == NOW + timedelta(hours=6)
     assert target.etag is not None
 
 

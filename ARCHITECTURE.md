@@ -161,8 +161,12 @@ The worker is generic, but each kind needs its own prompt, response schema and
 when their module is imported; `app/kinds.py` lists those modules, so `app/llm` never
 imports a producer.
 
-- `extract_pool_notes` (scraper, `app/scraper/notes.py`): free-text sections → closure
-  quote, access and fees, external schedule URL, lane times, other notes.
+- `extract_pool_notes` (scraper, `app/scraper/notes.py`): free-text sections and alerts →
+  whole-pool closure quote, partial closures (and whether each affects lane swimming:
+  yes / no / unclear), access and fees, external schedule URL, lane times, other notes.
+  `NOTES_VERSION` (kept in each job's input) goes up when the instructions or the answer
+  change; a page read by older instructions is read again at its next check, and the
+  catalog keeps the old reading until the new job has succeeded.
 - `generate_plan` (plan feature, later).
 
 The same prompt builder renders the prompt for the worker and for the user-facing
@@ -248,12 +252,31 @@ Three commands, each safe to run again at any time (`python -m app.scraper ...`)
 `PARSER_VERSION` goes up when parsing rules change. A snapshot parsed by an older version
 is fetched in full once (no conditional request), so it gets parsed again.
 
-Planned on GitHub Actions (not set up yet): the scraper workflow on a cron schedule
-(`check`, then `import`), and the worker workflow on the `workflow_run` trigger so it
-starts when a scraper run finishes. The notes of a changed page are then applied by the
-next scraper run. Each run gets a time budget (`--minutes`), a `concurrency` group so
-runs never overlap, and `workflow_dispatch` for manual runs. The regular database
-activity also keeps the Supabase free project from being paused for inactivity.
+### Scheduled runs (GitHub Actions)
+
+Three workflows in `.github/workflows/`:
+
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | Every push and pull request | `ruff format --check`, `ruff check`, `pytest`. No secrets, so database tests skip. |
+| `scraper.yml` | Every hour at minute 17, and by hand | `discover`, `check --minutes 20`, then `import` (also after a check that stopped early, so fetched pages aren't wasted) |
+| `llm-worker.yml` | After each scraper run (`workflow_run`), daily at 08:11 UTC (after Gemini's midnight-Pacific reset), and by hand | `work --minutes 12`, then `status` |
+
+The notes of a changed page reach the catalog at the next scraper run's `import`, within
+the hour. Each workflow has a `concurrency` group so two runs never overlap, a time
+budget, and `workflow_dispatch` for manual runs. The hourly database activity also keeps
+the Supabase free project from being paused for inactivity.
+
+Things that come with GitHub's scheduler:
+
+- Scheduled and `workflow_run` workflows run only from the **default branch** (`master`).
+- Scheduled runs are free on public repositories. GitHub pauses them after 60 days
+  without a commit to the repository; the overdue check in `/health/scraper` shows it.
+- Start times drift by a few minutes when GitHub is busy, which is why the cron avoids
+  minute 0, and why "overdue" allows three missed runs.
+- Secrets (repository Settings > Secrets and variables > Actions): `DB_HOST`, `DB_USER`,
+  `DB_PASSWORD` (the Supabase **session pooler**, the same values as `.env`; the direct
+  host is IPv6-only and runners use IPv4), and `GEMINI_API_KEY_SCRAPER` for the worker.
 
 ### Plan generator (interactive)
 
@@ -268,16 +291,22 @@ activity also keeps the Supabase free project from being paused for inactivity.
 
 ## Re-check policy (`next_check_at`)
 
-Fetching is cheap (103 pages, conditional requests) and only changed free text costs
-model quota, so checks are frequent enough to keep cancellations current
-(`app/scraper/policy.py`):
+montreal.ca sends no `ETag` or `Last-Modified` (none of the 103 pages, checked on
+2026-11-18), so every check downloads the whole page. That is still cheap: about 5
+minutes for all 103 pages at one every 3 seconds, and only changed free text costs
+model quota. Closures and cancellations can come and go within a day (Claude-Robillard
+was closed for two and a half days), so checks are frequent (`app/scraper/policy.py`):
 
-- **Daily** by default.
+- **Every 6 hours** by default: indoor pools, and outdoor pools with a schedule that is
+  running or upcoming. About 400 requests a day.
 - Outdoor pools with nothing running or upcoming (no open hours or period that hasn't
   ended): **weekly**, except from May 10 to June 30, when summer hours get posted: daily.
 - After a failed check: 6 hours, then 12, 24, 48, then every 3 days.
 
-"Today" is the date in Montreal, not in UTC.
+"Today" is the date in Montreal, not in UTC. The scheduled run (see "Scheduled runs")
+starts every hour and checks whatever is due, so a page is checked at most an hour
+after its time. `/health/scraper` reports a page as **overdue** once it is 3 hours past
+its check time: that is three missed runs, so the schedule has stopped or can't keep up.
 
 ## Catalog data model
 
@@ -291,13 +320,42 @@ now; `docs/model-changes.md` has the reasoning for every change.
 | `pool` | `source_id` «unique» (slug), `source_url`, `name`, `pool_type` (`PISI` / `PIEX`), `region_id`, `street_address`, `postal_code`, `latitude`, `longitude`, `phone`, `image_url`, `access` (`free` / `paid` / `unknown`), `fees_note`, `external_schedule_url`, `closure_notice`, `closure_source`, `last_verified_at`, `source_snapshot_id` | No scraping bookkeeping (that's `scrape_target`). No stored status: "open now" is computed. |
 | `opening_hours` | `pool_id`, `weekday?`, `opens`, `closes`, `valid_from?`, `valid_until?`, `is_closed` | Building hours from JSON-LD. `is_closed` = the 00:00/00:00 marker. |
 | `swim_period` | `pool_id`, `activity` ("Open swim"), `label` (raw), `valid_from`, `valid_until?`, `source_snapshot_id` | Was `Schedule`. No `is_current` / `end_date_known`: computed / `NULL`. |
-| `swim_slot` | `period_id`, `weekday`, `start_time`, `end_time`, `audience_label` (raw), `audience` (`everyone` / `adults` / `families` / `children` / `lane_swimming` / `other`), `min_age?`, `max_age?`, `is_cancelled`, `lane_count?`, `source` (`page` / `llm`) | Was `TimeBlock` / `FreeSwimSlot`. Lane prose becomes `lane_swimming` slots with `source = llm`. |
-| `pool_note` | `pool_id`, `kind` (`closure` / `lanes` / `access` / `hours` / `general`), `text` (original), `language`, `possibly_stale`, `needs_review`, `llm_job_id` | Model output, always with the original text. |
+| `swim_slot` | `period_id`, `weekday`, `start_time`, `end_time`, `audience_label` (raw), `audience` (`everyone` / `adults` / `families` / `children` / `lane_swimming` / `seniors` / `other`), `min_age?`, `max_age?`, `is_cancelled`, `lane_count?`, `source` (`page` / `llm`), `notice?` | Was `TimeBlock` / `FreeSwimSlot`. Lane prose becomes `lane_swimming` slots with `source = llm`. |
+| `pool_note` | `pool_id`, `kind` (`closure` / `partial_closure` / `lanes` / `access` / `hours` / `general`), `text` (original), `language`, `possibly_stale`, `needs_review`, `llm_job_id` | Model output, always with the original text. |
 
 Times are Montreal wall-clock (`time` + `date`, no time zone); the API combines them with
 `America/Montreal` when it needs instants. `ScheduleException` is left out until a page
 shows a dated exception: cancellations are a slot flag, closed ranges are
 `opening_hours.is_closed`, and holiday notes are `pool_note`s.
+
+### Reading the data (rules for the API's read routes)
+
+The catalog stores what the page says; these rules turn it into "can I swim there on
+this date". They belong in the read routes, not in the import, so they can change
+without re-scraping.
+
+- **Periods that have ended are kept** (the page still lists them). Filter by
+  `valid_from <= date <= valid_until`.
+- **A cancelled slot is cancelled for one occurrence: the first one after the pool's
+  `last_verified_at`.** The page marks a weekly row " - Cancelled" without saying which
+  week. From how the city uses the mark (Shayan, Nov 18): it means the next occurrence,
+  and a mark that is still there after that occurrence has passed means the following
+  one is cancelled too. Every check re-reads the page and every import replaces the
+  slots, so a slot is flagged only if the latest check still saw the mark, and
+  `last_verified_at` is when that check happened. Examples, for a Wednesday slot:
+  - Checked Tuesday with the mark: Wednesday is cancelled.
+  - Checked Thursday, mark still there: next Wednesday is cancelled (it is ongoing).
+  - Checked Thursday, mark gone: the import clears it; nothing is cancelled.
+  - No check since Tuesday (the scheduler stopped): only that Wednesday is shown as
+    cancelled; once it has passed, the app claims nothing. Less known, less shown.
+
+  If the city removes a mark a day late, a check in between briefly marks the next week
+  too, until the next check (within 6 hours). Week-by-week periods (Claude-Robillard)
+  date their cancellations exactly, and the rule gives the same answer for them.
+- **`swim_slot.notice`** is shown as a small flag on the slot ("may be affected"), with
+  the city's sentence one tap away. It never hides the slot.
+- **"Open now"** is computed from `opening_hours` (with `is_closed` ranges) and the
+  closure fields, never stored.
 
 Who writes what in the catalog:
 
@@ -305,11 +363,23 @@ Who writes what in the catalog:
   replaces a pool's `opening_hours`, `swim_period` and `swim_slot` rows each time.
 - **Notes import** (from a model, checked against the page): `pool.access`, `fees_note`,
   `external_schedule_url`, a closure with `closure_source = description`, all
-  `pool_note` rows, and `swim_slot` rows with `source = llm`. The structured import
+  `pool_note` rows, `swim_slot` rows with `source = llm`, and `swim_slot.notice`. The structured import
   leaves these alone, except that replacing a schedule removes the lane slots, which the
   notes import then puts back from the stored job result.
-- A closure from the page's own alert box (`closure_source = page_alert`) always wins
-  over one found in the description.
+- Which closure counts, from strongest to weakest:
+  1. The page's own alert box (`closure_source = page_alert`) always wins.
+  2. A closure only the description states counts (`closure_source = description`)
+     unless the page also lists swim times, not all cancelled, in a period running
+     today. Then the page contradicts itself (Père-Marquette: "undergoing renovations"
+     above a full timetable), so the timetable is shown and the sentence becomes a
+     `pool_note` of kind `closure` with `needs_review`. The notes import runs again after
+     every structured import, so this is decided against the current timetable.
+  3. A partial closure (one basin, the diving pool) never closes the pool. It becomes a
+     `pool_note` of kind `partial_closure`. When it affects lane swimming, or the model
+     can't tell, every lane-swimming slot gets the city's sentence in `notice`; the
+     slots themselves stay as the page lists them (Pierrefonds-Roxboro: "no lanes for
+     lap swimming" above 16 published lane slots). The notice is cleared and rewritten
+     at every notes import, so it goes when the announcement does.
 
 Open points: a pool that leaves the seed list stays in the catalog (there is no
 "retired" marker yet), and `pool_note.llm_job_id` blocks deleting old jobs.
@@ -356,19 +426,16 @@ commit per component, in dependency order.
   reservation · model client (Gemini over REST, fake for tests) · worker, health, CLI
 - `scraper`: target and snapshot tables · seed list and discovery · robots.txt matcher ·
   polite HTTP client · page parser · re-check policy · check step and snapshots ·
-  validation · catalog import · `extract_pool_notes` kind · notes import
+  validation · catalog import · `extract_pool_notes` kind · notes import · first full run
+  (103 pages) and its review · 6-hour re-checks and the overdue health check
+- `scraper` / `llm`: GitHub Actions workflows (CI, hourly scraper, worker)
 - `api`: catalog and account tables (Edward) · `/health/scraper` · `/health/llm`
 
 **Next**
 
-1. Run it for real: apply the migrations, `check --limit 5`, look at the snapshots and
-   the imported rows, then let it run over all 103 pages. Expect parser warnings on
-   layouts the seven saved pages didn't cover; each one becomes a fixture and a test.
-2. `scraper` / `llm`: GitHub Actions workflows (needs the repo's secrets, and a public
-   repo for free scheduled runs).
-3. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score),
+1. `scraper`: evaluation set for notes extraction (saved pages + expected JSON + score),
    run against the real model. Until then the prompt is untested against a real model.
-4. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
-5. `scraper`: optional new-pool check against the city's open data.
+2. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
+3. `scraper`: optional new-pool check against the city's open data.
 
 **Later**: plan generator (`api` / `llm`: preview, consent, job, run with `run_job_now`).

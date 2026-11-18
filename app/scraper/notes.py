@@ -20,6 +20,7 @@ from sqlmodel import Session, col, select
 
 from app.llm import kinds, queue
 from app.llm.kinds import JobKind
+from app.models.llm import LlmJob
 from app.models.pool import Access, DayOfWeek, NoteKind
 from app.models.scraper import PageSnapshot
 from app.scraper.parsing import ParsedPool
@@ -27,6 +28,10 @@ from app.scraper.policy import MONTREAL
 
 KIND = "extract_pool_notes"
 BUDGET = "scraper"
+# Bump when the instructions or the answer's shape change, so pages read by older
+# instructions are read again (like PARSER_VERSION). Kept in each job's input.
+# 2: partial closures.
+NOTES_VERSION = 2
 
 
 class LaneSlot(BaseModel):
@@ -45,16 +50,25 @@ class Note(BaseModel):
     needs_review: bool = False  # ambiguous, or contradicts something else on the page
 
 
+class PartialClosure(BaseModel):
+    quote: str  # copied exactly from the page, in its original language
+    # Does it stop or reduce lane (lap) swimming? "unclear" when the text doesn't say.
+    affects_lane_swimming: Literal["yes", "no", "unclear"]
+
+
 class PoolNotes(BaseModel):
     """What the free text of one pool page says."""
 
-    # The sentence saying the pool is closed right now (renovation, repairs...), if any.
+    # The sentence saying the whole pool is closed right now (renovation...), if any.
     closure_quote: str | None
     access: Access
     fees_quote: str | None  # the line(s) with the main prices, when access is paid
     external_schedule_url: str | None  # where the schedule is, when it's on another site
     lane_slots: list[LaneSlot]
     notes: list[Note]
+    # Part of the facility closed while the rest stays open. Defaults to empty so answers
+    # stored before NOTES_VERSION 2 still load.
+    partial_closures: list[PartialClosure] = []
 
 
 INSTRUCTIONS = """\
@@ -65,9 +79,14 @@ knowledge about the pool.
 Rules:
 - Every "quote" must be copied character for character from the text below (a full
   sentence or line). Keep its language: do not translate French.
-- closure_quote: the sentence saying the pool is closed or unavailable NOW (renovations,
-  repairs, closed until further notice). null if the text doesn't say that. A normal
-  seasonal closing of an outdoor pool is not a closure.
+- closure_quote: the sentence saying the WHOLE pool is closed or unavailable NOW
+  (renovations, repairs, closed until further notice). null if the text doesn't say that.
+  A normal seasonal closing of an outdoor pool is not a closure.
+- partial_closures: one entry per sentence saying that only PART of the facility is
+  closed now (one basin, the diving pool, some lanes) while the rest stays open.
+  - affects_lane_swimming: "yes" if the text says lane (lap) swimming is cancelled or
+    reduced because of it, "no" if it says lane swimming continues or the closed part is
+    clearly not where lanes are held, "unclear" otherwise.
 - access: "free" if the text says admission is free, "paid" if it lists prices or says
   admission is charged, otherwise "unknown".
 - fees_quote: when access is "paid", the line(s) giving the main admission prices.
@@ -107,17 +126,31 @@ def ensure_job(session: Session, snapshot: PageSnapshot, parsed: ParsedPool, now
     A version whose free text is the same as an earlier version's shares that version's
     job: the text was already read, so it isn't paid for again.
     """
-    if snapshot.llm_job_id is not None or not parsed.notes_text.strip():
+    if not parsed.notes_text.strip():
         return
-    same_text = session.exec(
+    if snapshot.llm_job_id is not None:
+        if _read_by_current_instructions(session.get(LlmJob, snapshot.llm_job_id)):
+            return
+        # Read by older instructions: read again. The catalog keeps the old reading
+        # until the new job has succeeded.
+        snapshot.notes_imported_at = None
+    candidates = session.exec(
         select(PageSnapshot.llm_job_id)
         .where(
             PageSnapshot.target_id == snapshot.target_id,
             PageSnapshot.notes_hash == snapshot.notes_hash,
             col(PageSnapshot.llm_job_id).is_not(None),
         )
-        .limit(1)
-    ).first()
+        .distinct()
+    ).all()
+    same_text = next(
+        (
+            job_id
+            for job_id in candidates
+            if _read_by_current_instructions(session.get(LlmJob, job_id))
+        ),
+        None,
+    )
     if same_text is not None:
         snapshot.llm_job_id = same_text
     else:
@@ -130,6 +163,7 @@ def ensure_job(session: Session, snapshot: PageSnapshot, parsed: ParsedPool, now
                 "pool_type": parsed.pool_type_name or parsed.pool_type_code or "swimming pool",
                 "today": now.astimezone(MONTREAL).date().isoformat(),
                 "text": parsed.notes_text,
+                "version": NOTES_VERSION,
             },
             # A page announcing something gets read before routine text.
             priority=10 if parsed.alerts else 0,
@@ -138,6 +172,10 @@ def ensure_job(session: Session, snapshot: PageSnapshot, parsed: ParsedPool, now
         snapshot.llm_job_id = job.id
     session.add(snapshot)
     session.flush()
+
+
+def _read_by_current_instructions(job: LlmJob | None) -> bool:
+    return job is not None and (job.input or {}).get("version", 1) >= NOTES_VERSION
 
 
 def check_meaning(notes: PoolNotes, source_text: str) -> tuple[PoolNotes, list[str]]:
@@ -179,6 +217,7 @@ def check_meaning(notes: PoolNotes, source_text: str) -> tuple[PoolNotes, list[s
             seen.add(key)
             lanes.append(slot)
     kept_notes = [note for note in notes.notes if backed(note.quote, f"{note.kind.value} note")]
+    partial = [p for p in notes.partial_closures if backed(p.quote, "partial closure")]
     cleaned = PoolNotes(
         closure_quote=closure,
         access=notes.access,
@@ -186,6 +225,7 @@ def check_meaning(notes: PoolNotes, source_text: str) -> tuple[PoolNotes, list[s
         external_schedule_url=url,
         lane_slots=lanes,
         notes=kept_notes,
+        partial_closures=partial,
     )
     return cleaned, dropped
 

@@ -9,6 +9,7 @@ from app.models._columns import string_enum, utc_now
 
 class NoteKind(StrEnum):
     CLOSURE = "closure"
+    PARTIAL_CLOSURE = "partial_closure"  # part of the pool is closed, the rest stays open
     LANES = "lanes"
     ACCESS = "access"
     HOURS = "hours"

@@ -30,12 +30,14 @@ def test_health_after_discovery_is_in_sync_but_nothing_is_checked_yet(session: S
     ]
 
 
-def test_health_counts_stale_failing_and_held_pages(session: Session):
+def test_health_counts_overdue_failing_and_held_pages(session: Session):
     now = datetime(2026, 11, 16, tzinfo=UTC)
-    fresh, stale, failing, held = (add_target(session, slug) for slug in "abcd")
-    for target in (fresh, stale, failing, held):
+    fresh, late, overdue, failing, held = (add_target(session, slug) for slug in "abcde")
+    for target in (fresh, late, overdue, failing, held):
         target.last_checked_at = now - timedelta(hours=1)
-    stale.last_checked_at = now - timedelta(days=9)
+        target.next_check_at = now + timedelta(hours=5)
+    late.next_check_at = now - timedelta(hours=2)  # the next hourly run will catch it
+    overdue.next_check_at = now - timedelta(hours=4)  # three runs missed it
     failing.consecutive_failures = 3
     held.last_content_hash = "h" * 64
     session.add(
@@ -49,7 +51,8 @@ def test_health_counts_stale_failing_and_held_pages(session: Session):
 
     facts = store.target_facts(session, now)
 
-    assert (facts.never_checked, facts.stale, facts.failing, facts.held_imports) == (0, 1, 1, 1)
+    assert (facts.never_checked, facts.overdue, facts.failing, facts.held_imports) == (0, 1, 1, 1)
+    assert facts.due_now == 2
     assert facts.last_checked_at == now - timedelta(hours=1)
 
 

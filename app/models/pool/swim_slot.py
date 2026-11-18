@@ -23,6 +23,7 @@ class Audience(StrEnum):
     FAMILIES = "families"
     CHILDREN = "children"
     LANE_SWIMMING = "lane_swimming"
+    SENIORS = "seniors"
     OTHER = "other"
 
 
@@ -45,6 +46,9 @@ class SwimSlotBase(SQLModel):
     is_cancelled: bool = False
     lane_count: int | None = Field(default=None, sa_type=sa.SmallInteger)
     source: SlotSource = Field(sa_type=string_enum(SlotSource))
+    # The city's sentence about something that may stop this slot from running, such as
+    # a partial closure that affects lane swimming. Shown as a small flag on the slot.
+    notice: str | None = Field(default=None, sa_type=sa.Text)
 
 
 class SwimSlot(SwimSlotBase, table=True):

@@ -16,9 +16,9 @@ from pydantic import BaseModel
 DISCOVER_HINT = "run `uv run python -m app.scraper discover`"
 CHECK_HINT = "run `uv run python -m app.scraper check`"
 
-# A page should be looked at daily (weekly at worst), so this long without a check
-# means the scheduled run isn't working.
-STALE_AFTER = timedelta(days=8)
+# The scheduled run checks due pages every hour, so a page whose check time passed this
+# long ago means the run isn't happening (or can't keep up).
+OVERDUE_AFTER = timedelta(hours=3)
 # This many failed checks in a row is a problem, not a blip.
 FAILING_AFTER = 3
 
@@ -31,7 +31,7 @@ class TargetFacts:
     inactive_count: int = 0
     due_now: int = 0  # active targets whose next check time has passed
     never_checked: int = 0  # active targets that have never been fetched
-    stale: int = 0  # active targets last checked more than STALE_AFTER ago
+    overdue: int = 0  # active targets due for more than OVERDUE_AFTER
     failing: int = 0  # active targets with FAILING_AFTER or more failures in a row
     held_imports: int = 0  # current page versions whose import was held back
     last_checked_at: datetime | None = None  # most recent fetch of any page
@@ -45,7 +45,7 @@ class ScraperHealth(BaseModel):
     in_sync: bool  # active targets are exactly the seeded pools
     due_now: int
     never_checked: int
-    stale: int
+    overdue: int
     failing: int
     held_imports: int
     last_checked_at: datetime | None
@@ -84,10 +84,11 @@ def build_health(
             problems.append(f"no active targets: {DISCOVER_HINT}")
         if facts.never_checked:
             problems.append(f"{facts.never_checked} pages have never been checked: {CHECK_HINT}")
-        if facts.stale:
+        if facts.overdue:
+            hours = int(OVERDUE_AFTER.total_seconds() // 3600)
             problems.append(
-                f"{facts.stale} pages not checked for over {STALE_AFTER.days} days: "
-                "is the scheduled run working?"
+                f"{facts.overdue} pages are more than {hours} hours past their check time: "
+                f"is the scheduled run working? ({CHECK_HINT})"
             )
         if facts.failing:
             problems.append(f"{facts.failing} pages keep failing: see scrape_target.last_error")
@@ -104,7 +105,7 @@ def build_health(
         in_sync=in_sync,
         due_now=facts.due_now,
         never_checked=facts.never_checked,
-        stale=facts.stale,
+        overdue=facts.overdue,
         failing=facts.failing,
         held_imports=facts.held_imports,
         last_checked_at=facts.last_checked_at,

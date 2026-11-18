@@ -24,24 +24,24 @@ def hours(valid_until: date | None, is_closed: bool = False) -> ParsedHours:
     )
 
 
-def test_indoor_pools_are_checked_daily():
-    assert next_check_after_success(pool("PISI"), NOVEMBER) == NOVEMBER + timedelta(days=1)
+def test_indoor_pools_are_checked_every_six_hours():
+    assert next_check_after_success(pool("PISI"), NOVEMBER) == NOVEMBER + timedelta(hours=6)
 
 
-def test_outdoor_pool_in_season_is_checked_daily():
+def test_outdoor_pool_in_season_is_checked_every_six_hours():
     in_season = pool("PIEX", hours=[hours(valid_until=date(2026, 11, 30))])
 
-    assert next_check_after_success(in_season, NOVEMBER) == NOVEMBER + timedelta(days=1)
+    assert next_check_after_success(in_season, NOVEMBER) == NOVEMBER + timedelta(hours=6)
 
 
-def test_outdoor_pool_with_a_running_period_is_checked_daily():
+def test_outdoor_pool_with_a_running_period_is_checked_every_six_hours():
     period = ParsedPeriod(
         activity="Open swim", label="", valid_from=date(2026, 6, 1), valid_until=None, slots=[]
     )
 
     assert next_check_after_success(
         pool("PIEX", periods=[period]), NOVEMBER
-    ) == NOVEMBER + timedelta(days=1)
+    ) == NOVEMBER + timedelta(hours=6)
 
 
 def test_outdoor_pool_off_season_is_checked_weekly():
@@ -63,7 +63,7 @@ def test_today_is_the_date_in_montreal_not_in_utc():
     last_day = pool("PIEX", hours=[hours(valid_until=date(2026, 9, 6))])
 
     assert next_check_after_success(last_day, just_after_midnight_utc) == (
-        just_after_midnight_utc + timedelta(days=1)
+        just_after_midnight_utc + timedelta(hours=6)
     )
 
 

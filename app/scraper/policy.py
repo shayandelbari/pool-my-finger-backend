@@ -1,8 +1,10 @@
 """When to look at a page again. Pure code.
 
-Fetching is cheap (about a hundred pages, most answered with "not modified"), so the
-default is daily: that is what keeps cancellations and new periods current. The only
-pages checked less often are outdoor pools with nothing to announce, outside spring.
+montreal.ca sends no ETag or Last-Modified, so every check downloads the whole page.
+That is still cheap (about a hundred pages at one every 3 seconds), and a closure or a
+cancelled session can come and go within a day, so pages with a live schedule are
+checked every 6 hours. Outdoor pools with nothing to announce are checked daily while
+summer hours are being posted and weekly the rest of the year.
 """
 
 from datetime import date, datetime, timedelta
@@ -13,6 +15,7 @@ from app.scraper.parsing import ParsedPool
 MONTREAL = ZoneInfo("America/Montreal")
 OUTDOOR = "PIEX"
 
+REGULAR = timedelta(hours=6)
 DAILY = timedelta(days=1)
 WEEKLY = timedelta(days=7)
 # Failing pages are retried after 6h, 12h, 24h, 48h, then every 3 days.
@@ -26,7 +29,7 @@ def next_check_after_success(parsed: ParsedPool, now: datetime) -> datetime:
         # Summer hours are usually posted between mid-May and the end of June.
         announcing_season = (5, 10) <= (today.month, today.day) <= (6, 30)
         return now + (DAILY if announcing_season else WEEKLY)
-    return now + DAILY
+    return now + REGULAR
 
 
 def next_check_after_failure(consecutive_failures: int, now: datetime) -> datetime:

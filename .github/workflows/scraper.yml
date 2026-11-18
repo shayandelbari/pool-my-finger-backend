@@ -1,0 +1,41 @@
+# The scraper (app/scraper): every hour, check the pages that are due and import changes.
+# Each page has its own next check time (app/scraper/policy.py), so most runs fetch a
+# handful of pages. /health/scraper reports pages 3 hours overdue, i.e. missed runs.
+#
+# Scheduled workflows only run from the default branch (master), and GitHub pauses them
+# after 60 days without commits to the repository.
+name: Scraper
+
+on:
+  schedule:
+    - cron: "17 * * * *" # minute 17 of every hour, away from the busy top of the hour
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scraper # never two runs at once: they would fetch the same pages
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: # DB_PORT and DB_DATABASE keep their defaults (5432, postgres)
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v8.3.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Match the targets to the seed list
+        run: uv run python -m app.scraper discover
+      - name: Check due pages
+        run: uv run python -m app.scraper check --minutes 20
+      - name: Import changed pages and model-read notes
+        if: ${{ !cancelled() }} # also after a check that stopped early: keep what it fetched
+        run: uv run python -m app.scraper import

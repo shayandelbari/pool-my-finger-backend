@@ -9,6 +9,46 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-18: `swim_slot.notice` and the `partial_closure` note kind
+
+Component: `api` · Migration: `8e5b1f0c2d47` · Table owner: Edward
+
+**What:** `swim_slot` gains `notice` (text, nullable). `pool_note.kind` gains
+`partial_closure`.
+
+**Why:** the review of the first full run found Pierrefonds-Roxboro announcing that its
+main basin is closed and "there will be no lanes for lap swimming", while its page still
+lists 16 lane-swimming slots. One closure column on `pool` can only say "the pool is
+closed", which is false here (the recreational pool stays open), and saying nothing
+hides the one fact lane swimmers care about. Decision with Shayan: keep the city's
+sentence as a `partial_closure` note on the pool, and when it affects lane swimming
+(or the model can't tell), flag each lane slot with a short notice rather than deleting
+or cancelling it. The timetable stays what the page publishes ("raw data first"); the
+flag says what else the page says about it.
+
+**Effect:** `notice` holds the city's sentence, in its original language, or NULL. It is
+written by the notes import and cleared and rewritten every time that import runs, so a
+notice disappears when the city removes the announcement. `partial_closure` needs no
+migration (`VARCHAR(20)`, no database constraint). Readers of `pool_note.kind` must
+accept the new value.
+
+## 2026-11-18: `swim_slot.audience` gains `seniors`
+
+Component: `api` · Migration: none · Table owner: Edward
+
+**What:** `Audience` has a new value, `seniors`, between `lane_swimming` and `other`.
+
+**Why:** the review of the first full run found 36 slots whose heading names seniors
+("For seniors", "For seniors (Ages 50 and over)", 55 and 65 too) stored as `other`, so a
+Seniors filter in the app couldn't find them. The other groups in `other` (the
+transgender community, girls and women, people with special needs: 12 slots) stay there
+for now, with their heading kept in `audience_label`, until the app has a filter for them.
+
+**Effect:** no migration: enums are stored as `VARCHAR(20)` with no database constraint
+(`string_enum`), and the model rejects unknown values. Existing rows change at their
+pool's next import, when the scraper classifies the headings again (same day, `scraper`
+commit). Readers of `audience` must accept the new value.
+
 ## 2026-11-17: `pool.postal_code` is optional
 
 Component: `api` · Migration: `3923de3e89d7` · Table owner: Edward

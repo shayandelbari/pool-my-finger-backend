@@ -1,9 +1,15 @@
 import json
 from datetime import time
 
-from app.llm import kinds
 from app.models.pool import Access, DayOfWeek, NoteKind
-from app.scraper.notes import KIND, LaneSlot, Note, PoolNotes, build_prompt, check_meaning
+from app.scraper.notes import (
+    LaneSlot,
+    Note,
+    PartialClosure,
+    PoolNotes,
+    build_prompt,
+    check_meaning,
+)
 
 TEXT = """[description]
 Free of charge
@@ -28,19 +34,11 @@ def lane(day: DayOfWeek, start: time, end: time, quote: str) -> LaneSlot:
     return LaneSlot(weekday=day, start_time=start, end_time=end, lane_count=3, quote=quote)
 
 
-def test_kind_is_registered_with_its_schema():
-    kind = kinds.get(KIND)
-
-    assert kind.response_model is PoolNotes
-    assert kind.build_prompt is build_prompt
-
-
-def test_prompt_holds_the_rules_the_schema_and_the_page_text():
+def test_prompt_holds_the_pool_the_schema_and_the_page_text():
     prompt = build_prompt(
         {"today": "2026-11-16", "pool_name": "Bain Émard", "pool_type": "Indoor", "text": TEXT}
     )
 
-    assert "copied character for character" in prompt
     assert "Today's date: 2026-11-16" in prompt and "Pool: Bain Émard (Indoor)" in prompt
     assert prompt.rstrip().endswith("la pataugeoire.\n---")
     schema_line = next(line for line in prompt.splitlines() if line.startswith('{"$defs"'))
@@ -119,3 +117,24 @@ def test_impossible_and_repeated_lane_slots_are_dropped():
         "lane slot monday 10:00 is listed twice",
         "lane slot tuesday: ends before it starts",
     ]
+
+
+def test_partial_closures_must_quote_the_page_too():
+    backed = PartialClosure(
+        quote="Three lanes are available for swimmers:", affects_lane_swimming="unclear"
+    )
+    invented = PartialClosure(quote="The diving pool is closed.", affects_lane_swimming="no")
+
+    cleaned, dropped = check_meaning(notes(partial_closures=[backed, invented]), TEXT)
+
+    assert cleaned.partial_closures == [backed]
+    assert dropped == ["partial closure: quote not found on the page: 'The diving pool is closed.'"]
+
+
+def test_an_answer_stored_before_partial_closures_existed_still_loads():
+    stored = {
+        "closure_quote": None, "access": "free", "fees_quote": None,
+        "external_schedule_url": None, "lane_slots": [], "notes": [],
+    }  # fmt: skip
+
+    assert PoolNotes.model_validate(stored).partial_closures == []

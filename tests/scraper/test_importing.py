@@ -167,10 +167,13 @@ def test_what_the_notes_step_learned_survives_a_structured_import(session: Sessi
     pool.closure_notice = "undergoing renovations"
     pool.closure_source = ClosureSource.DESCRIPTION
     session.add(pool)
-    site.pages[pool.source_url] = page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "")
+    # Un-cancel the slot so the structured data really changes and the pool is re-imported.
+    uncancelled = page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "")
+    site.pages[pool.source_url] = uncancelled.replace("text-danger-reversed", "")
 
-    sync(session, site, when=NOW + timedelta(days=1))
+    report = sync(session, site, when=NOW + timedelta(days=1))
 
+    assert report.summary()["imported"] == 1
     assert pool.access is Access.FREE
     assert pool.closure_source is ClosureSource.DESCRIPTION
 
