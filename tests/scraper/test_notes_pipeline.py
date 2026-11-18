@@ -66,23 +66,23 @@ def jobs(session: Session) -> list[LlmJob]:
     return list(session.exec(select(LlmJob)).all())
 
 
-def test_closure_found_in_the_description_reaches_the_pool(session: Session):
-    site, pool = start(session, MARQUETTE)
+def test_closure_in_the_description_of_a_pool_with_no_timetable_reaches_the_pool(
+    session: Session,
+):
+    site = FakeSite()
+    # The same page without its timetable cards: only the description is left to go by.
+    site.serve(add_target(session, MARQUETTE), page(MARQUETTE).replace("wrapper-complex", "x"))
+    scrape(session, site)
+    pool = session.exec(select(Pool)).one()
     quote = "The Piscine Père-Marquette is undergoing renovations."
-    note = "Le bain libre pour les 9 ans et moins ont lieux dans la pataugeoire adjacente à la piscine."  # noqa: E501
 
-    client = run_worker(
-        session,
-        answer(closure_quote=quote, notes=[{"kind": "general", "quote": note, "language": "fr"}]),
-    )
+    client = run_worker(session, answer(closure_quote=quote))
     report = scrape(session, site, when=NOW + timedelta(hours=1))
 
     assert "Text of the page:" in client.calls[0][1]
     assert report.notes_applied == 1 and report.notes_dropped == []
     assert (pool.closure_notice, pool.closure_source) == (quote, ClosureSource.DESCRIPTION)
-    (stored,) = session.exec(select(PoolNote)).all()
-    assert (stored.kind, stored.text, stored.language) == (NoteKind.GENERAL, note, "fr")
-    assert stored.llm_job_id == jobs(session)[0].id
+    assert session.exec(select(PoolNote)).all() == []
     assert session.exec(select(PageSnapshot)).one().notes_imported_at == NOW + timedelta(hours=1)
 
 
@@ -158,6 +158,31 @@ def test_lane_times_without_a_timetable_become_a_note_for_review(session: Sessio
     assert (note.kind, note.text, note.needs_review) == (NoteKind.LANES, quote, True)
 
 
+def test_closure_only_the_description_states_does_not_hide_a_running_timetable(
+    session: Session,
+):
+    site, pool = start(session, MARQUETTE)  # its timetable runs Aug 31 to Dec 23
+    quote = "The Piscine Père-Marquette is undergoing renovations."
+    general = "Le bain libre pour les 9 ans et moins ont lieux dans la pataugeoire adjacente à la piscine."  # noqa: E501
+
+    run_worker(
+        session,
+        answer(
+            closure_quote=quote, notes=[{"kind": "general", "quote": general, "language": "fr"}]
+        ),
+    )
+    report = scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert report.notes_dropped == []
+    assert (pool.closure_notice, pool.closure_source) == (None, None)
+    notes = session.exec(select(PoolNote).order_by(PoolNote.kind)).all()  # type: ignore[arg-type]
+    assert [(n.kind, n.text, n.language, n.needs_review) for n in notes] == [
+        (NoteKind.CLOSURE, quote, "en", True),
+        (NoteKind.GENERAL, general, "fr", False),
+    ]
+    assert {n.llm_job_id for n in notes} == {jobs(session)[0].id}
+
+
 def test_invented_closure_never_reaches_the_pool(session: Session):
     site, pool = start(session, MARQUETTE)
 
@@ -209,18 +234,20 @@ def test_reworded_text_queues_a_new_job_and_replaces_the_old_notes(session: Sess
     quote = "The Piscine Père-Marquette is undergoing renovations."
     run_worker(session, answer(closure_quote=quote))
     scrape(session, site, when=NOW + timedelta(hours=1))
-    assert pool.closure_source is ClosureSource.DESCRIPTION
+    assert [note.text for note in session.exec(select(PoolNote)).all()] == [quote]
 
     site.pages[pool.source_url] = page(MARQUETTE).replace(
         "is undergoing renovations", "has reopened"
     )
     scrape(session, site, when=NOW + timedelta(days=1))
     assert len(jobs(session)) == 2
-    assert pool.closure_notice == quote  # still the old reading until the new job has run
+    # Still the old reading until the new job has run.
+    assert [note.text for note in session.exec(select(PoolNote)).all()] == [quote]
 
     run_worker(session, answer(), when=NOW + timedelta(days=1))
     scrape(session, site, when=NOW + timedelta(days=2))
 
+    assert session.exec(select(PoolNote)).all() == []
     assert (pool.closure_notice, pool.closure_source) == (None, None)
 
 

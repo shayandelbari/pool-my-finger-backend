@@ -333,8 +333,14 @@ Who writes what in the catalog:
   `pool_note` rows, and `swim_slot` rows with `source = llm`. The structured import
   leaves these alone, except that replacing a schedule removes the lane slots, which the
   notes import then puts back from the stored job result.
-- A closure from the page's own alert box (`closure_source = page_alert`) always wins
-  over one found in the description.
+- Which closure counts, from strongest to weakest:
+  1. The page's own alert box (`closure_source = page_alert`) always wins.
+  2. A closure only the description states counts (`closure_source = description`)
+     unless the page also lists swim times, not all cancelled, in a period running
+     today. Then the page contradicts itself (Père-Marquette: "undergoing renovations"
+     above a full timetable), so the timetable is shown and the sentence becomes a
+     `pool_note` of kind `closure` with `needs_review`. The notes import runs again after
+     every structured import, so this is decided against the current timetable.
 
 Open points: a pool that leaves the seed list stays in the catalog (there is no
 "retired" marker yet), and `pool_note.llm_job_id` blocks deleting old jobs.

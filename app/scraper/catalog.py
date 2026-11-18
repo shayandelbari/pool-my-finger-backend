@@ -151,19 +151,26 @@ def write_notes(
         )
     )
 
-    pool.access = notes.access
-    pool.fees_note = notes.fees_quote
-    pool.external_schedule_url = notes.external_schedule_url
-    if pool.closure_source is not ClosureSource.PAGE_ALERT:  # the page's own alert wins
-        pool.closure_notice = notes.closure_quote
-        pool.closure_source = ClosureSource.DESCRIPTION if notes.closure_quote else None
-    session.add(pool)
-
     def add_note(kind: NoteKind, text: str, language: str = "en", **flags: bool) -> None:
         row = PoolNoteImport(
             pool_id=pool.id, kind=kind, text=text, language=language, llm_job_id=job_id, **flags
         )
         session.add(PoolNote.model_validate(row))
+
+    pool.access = notes.access
+    pool.fees_note = notes.fees_quote
+    pool.external_schedule_url = notes.external_schedule_url
+    if pool.closure_source is not ClosureSource.PAGE_ALERT:  # the page's own alert wins
+        closure = notes.closure_quote
+        if closure and _has_running_timetable(session, pool.id, today):
+            # Only the description says closed, while the city still publishes swim times
+            # for this week (Père-Marquette). The page contradicts itself: show the
+            # timetable, keep the sentence, and ask a person which one is true.
+            add_note(NoteKind.CLOSURE, closure, guess_language(closure), needs_review=True)
+            closure = None
+        pool.closure_notice = closure
+        pool.closure_source = ClosureSource.DESCRIPTION if closure else None
+    session.add(pool)
 
     for note in notes.notes:
         add_note(
@@ -195,6 +202,33 @@ def write_notes(
         quotes = list(dict.fromkeys(slot.quote for slot in notes.lane_slots))
         add_note(NoteKind.LANES, "\n".join(quotes), needs_review=True)
     session.flush()
+
+
+def _has_running_timetable(session: Session, pool_id: int, today: date) -> bool:
+    """Does the page itself list swim times, not all cancelled, in a period running today?"""
+    running = session.exec(
+        select(func.count())
+        .select_from(SwimSlot)
+        .join(SwimPeriod, col(SwimPeriod.id) == col(SwimSlot.period_id))
+        .where(
+            SwimPeriod.pool_id == pool_id,
+            col(SwimPeriod.valid_from) <= today,
+            (col(SwimPeriod.valid_until).is_(None)) | (col(SwimPeriod.valid_until) >= today),
+            SwimSlot.source == SlotSource.PAGE,
+            col(SwimSlot.is_cancelled).is_(False),
+        )
+    ).one()
+    return running > 0
+
+
+_FRENCH_WORDS = frozenset("le la les est sont des du au aux pour une fermée fermé jusqu".split())
+
+
+def guess_language(text: str) -> str:
+    """'fr' or 'en' for a quote whose language the model didn't report. Rough, on purpose:
+    it only decides how a note is labelled, never what it says."""
+    words = text.casefold().replace("'", " ").replace("\u2019", " ").split()
+    return "fr" if sum(word in _FRENCH_WORDS for word in words) >= 2 else "en"
 
 
 def _period_for_lanes(session: Session, pool_id: int, today: date) -> SwimPeriod | None:
