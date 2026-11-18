@@ -107,6 +107,7 @@ def check_target(
         current.last_seen_at = now
         session.add(current)
         parsed = ParsedPool.model_validate(current.parsed)
+        notes.ensure_job(session, current, parsed, now)  # in case the instructions changed
         return _succeeded(session, target, fetched, parsed, current, now, changed=False)
     if fetched.status in (404, 410):
         target.is_active = False

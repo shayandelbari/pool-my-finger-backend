@@ -161,8 +161,12 @@ The worker is generic, but each kind needs its own prompt, response schema and
 when their module is imported; `app/kinds.py` lists those modules, so `app/llm` never
 imports a producer.
 
-- `extract_pool_notes` (scraper, `app/scraper/notes.py`): free-text sections → closure
-  quote, access and fees, external schedule URL, lane times, other notes.
+- `extract_pool_notes` (scraper, `app/scraper/notes.py`): free-text sections and alerts →
+  whole-pool closure quote, partial closures (and whether each affects lane swimming:
+  yes / no / unclear), access and fees, external schedule URL, lane times, other notes.
+  `NOTES_VERSION` (kept in each job's input) goes up when the instructions or the answer
+  change; a page read by older instructions is read again at its next check, and the
+  catalog keeps the old reading until the new job has succeeded.
 - `generate_plan` (plan feature, later).
 
 The same prompt builder renders the prompt for the worker and for the user-facing
@@ -330,7 +334,7 @@ Who writes what in the catalog:
   replaces a pool's `opening_hours`, `swim_period` and `swim_slot` rows each time.
 - **Notes import** (from a model, checked against the page): `pool.access`, `fees_note`,
   `external_schedule_url`, a closure with `closure_source = description`, all
-  `pool_note` rows, and `swim_slot` rows with `source = llm`. The structured import
+  `pool_note` rows, `swim_slot` rows with `source = llm`, and `swim_slot.notice`. The structured import
   leaves these alone, except that replacing a schedule removes the lane slots, which the
   notes import then puts back from the stored job result.
 - Which closure counts, from strongest to weakest:
@@ -341,6 +345,12 @@ Who writes what in the catalog:
      above a full timetable), so the timetable is shown and the sentence becomes a
      `pool_note` of kind `closure` with `needs_review`. The notes import runs again after
      every structured import, so this is decided against the current timetable.
+  3. A partial closure (one basin, the diving pool) never closes the pool. It becomes a
+     `pool_note` of kind `partial_closure`. When it affects lane swimming, or the model
+     can't tell, every lane-swimming slot gets the city's sentence in `notice`; the
+     slots themselves stay as the page lists them (Pierrefonds-Roxboro: "no lanes for
+     lap swimming" above 16 published lane slots). The notice is cleared and rewritten
+     at every notes import, so it goes when the announcement does.
 
 Open points: a pool that leaves the seed list stays in the catalog (there is no
 "retired" marker yet), and `pool_note.llm_job_id` blocks deleting old jobs.

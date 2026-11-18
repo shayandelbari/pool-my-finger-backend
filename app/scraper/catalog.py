@@ -146,6 +146,9 @@ def write_notes(
     periods = select(SwimPeriod.id).where(SwimPeriod.pool_id == pool.id)
     session.exec(delete(PoolNote).where(col(PoolNote.pool_id) == pool.id))  # type: ignore[call-overload]
     session.exec(  # type: ignore[call-overload]
+        update(SwimSlot).where(col(SwimSlot.period_id).in_(periods)).values(notice=None)
+    )
+    session.exec(  # type: ignore[call-overload]
         delete(SwimSlot).where(
             col(SwimSlot.period_id).in_(periods), col(SwimSlot.source) == SlotSource.LLM
         )
@@ -171,6 +174,9 @@ def write_notes(
         pool.closure_notice = closure
         pool.closure_source = ClosureSource.DESCRIPTION if closure else None
     session.add(pool)
+
+    for partial in notes.partial_closures:
+        add_note(NoteKind.PARTIAL_CLOSURE, partial.quote, guess_language(partial.quote))
 
     for note in notes.notes:
         add_note(
@@ -202,6 +208,23 @@ def write_notes(
         quotes = list(dict.fromkeys(slot.quote for slot in notes.lane_slots))
         add_note(NoteKind.LANES, "\n".join(quotes), needs_review=True)
     session.flush()
+
+    # A partial closure that stops lane swimming, or might: flag every lane slot with the
+    # city's words. The slots stay as the page lists them; the flag is cleared above and
+    # rewritten on every reading, so it goes away when the announcement does.
+    lane_notice = "\n".join(
+        p.quote for p in notes.partial_closures if p.affects_lane_swimming != "no"
+    )
+    if lane_notice:
+        session.exec(  # type: ignore[call-overload]
+            update(SwimSlot)
+            .where(
+                col(SwimSlot.period_id).in_(periods),
+                col(SwimSlot.audience) == Audience.LANE_SWIMMING,
+            )
+            .values(notice=lane_notice)
+        )
+        session.flush()
 
 
 def _has_running_timetable(session: Session, pool_id: int, today: date) -> bool:

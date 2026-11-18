@@ -20,6 +20,7 @@ from app.models.pool import (
     SwimSlot,
 )
 from app.models.scraper import PageSnapshot
+from app.scraper import notes as notes_module
 from app.scraper.checking import check_due
 from app.scraper.importing import ImportReport, import_pending
 from tests.scraper.fakes import FakeSite, add_target, page
@@ -28,6 +29,12 @@ NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
 MARQUETTE = "piscine-pere-marquette"
 LORANGE = "piscine-pierre-lorange"
 AQUADOME = "michel-leduc-aquatic-complex-aquadome"
+PIERREFONDS = "pierrefonds-roxboro-aquatic-complex"
+BASIN_CLOSED = (
+    "As of Friday November 13, the main swimming pool will be closed for mechanical "
+    "inspections under further notice. The recreational pool remains open for all, but "
+    "there will be no lanes for lap swimming."
+)
 
 
 def answer(**fields: object) -> str:
@@ -258,3 +265,85 @@ def test_notes_wait_for_a_job_that_has_not_run(session: Session):
 
     assert report.notes_applied == 0
     assert pool.access is Access.UNKNOWN
+
+
+def lane_notices(session: Session) -> dict[Audience, set[str | None]]:
+    found: dict[Audience, set[str | None]] = {}
+    for slot in session.exec(select(SwimSlot)).all():
+        found.setdefault(slot.audience, set()).add(slot.notice)
+    return found
+
+
+def test_partial_closure_that_stops_lane_swimming_flags_the_lane_slots(session: Session):
+    site, pool = start(session, PIERREFONDS)
+    partial = {"quote": BASIN_CLOSED, "affects_lane_swimming": "yes"}
+
+    run_worker(session, answer(partial_closures=[partial]))
+    report = scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert report.notes_dropped == []
+    assert (pool.closure_notice, pool.closure_source) == (None, None)  # the pool stays open
+    (note,) = session.exec(select(PoolNote)).all()
+    assert (note.kind, note.text, note.language) == (NoteKind.PARTIAL_CLOSURE, BASIN_CLOSED, "en")
+    # The 16 lane slots stay as the page lists them, each with the city's sentence.
+    lane_slots = session.exec(
+        select(SwimSlot).where(SwimSlot.audience == Audience.LANE_SWIMMING)
+    ).all()
+    assert len(lane_slots) == 16 and not any(slot.is_cancelled for slot in lane_slots)
+    assert lane_notices(session) == {
+        Audience.LANE_SWIMMING: {BASIN_CLOSED},
+        Audience.EVERYONE: {None},  # open swim in the recreational pool goes on
+    }
+
+
+def test_partial_closure_that_spares_lane_swimming_flags_nothing(session: Session):
+    site, _ = start(session, PIERREFONDS)
+    partial = {"quote": BASIN_CLOSED, "affects_lane_swimming": "no"}
+
+    run_worker(session, answer(partial_closures=[partial]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    assert [note.kind for note in session.exec(select(PoolNote)).all()] == [
+        NoteKind.PARTIAL_CLOSURE
+    ]
+    assert all(notices == {None} for notices in lane_notices(session).values())
+
+
+def test_lane_flag_goes_away_with_the_announcement(session: Session):
+    site, pool = start(session, PIERREFONDS)
+    run_worker(
+        session,
+        answer(partial_closures=[{"quote": BASIN_CLOSED, "affects_lane_swimming": "unclear"}]),
+    )
+    scrape(session, site, when=NOW + timedelta(hours=1))
+    assert lane_notices(session)[Audience.LANE_SWIMMING] == {BASIN_CLOSED}
+
+    # The city takes the alert down: the text changes, the model reads it again.
+    site.pages[pool.source_url] = page(PIERREFONDS).replace("alert-warning", "x-gone")
+    scrape(session, site, when=NOW + timedelta(days=1))
+    run_worker(session, answer(), when=NOW + timedelta(days=1))
+    scrape(session, site, when=NOW + timedelta(days=1, hours=1))
+
+    assert session.exec(select(PoolNote)).all() == []
+    assert all(notices == {None} for notices in lane_notices(session).values())
+
+
+def test_pages_read_by_older_instructions_are_read_again(session: Session):
+    site, pool = start(session, MARQUETTE)
+    run_worker(session, answer(access="free"))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+    (old_job,) = jobs(session)
+    old_job.input = {k: v for k, v in old_job.input.items() if k != "version"}  # version 1
+    session.add(old_job)
+
+    scrape(session, site, when=NOW + timedelta(days=1))  # the page is checked again
+
+    new_job = next(job for job in jobs(session) if job.id != old_job.id)
+    assert new_job.input["version"] == notes_module.NOTES_VERSION
+    snapshot = session.exec(select(PageSnapshot)).one()
+    assert snapshot.llm_job_id == new_job.id and snapshot.notes_imported_at is None
+    assert pool.access is Access.FREE  # the old reading stays until the new one is done
+
+    run_worker(session, answer(access="paid"), when=NOW + timedelta(days=1))
+    scrape(session, site, when=NOW + timedelta(days=1, hours=1))
+    assert pool.access is Access.PAID
