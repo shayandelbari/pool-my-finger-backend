@@ -145,6 +145,89 @@ def test_closure_alert_is_read_and_the_feedback_widget_is_not():
     assert load("piscine-pere-marquette").alerts == []
 
 
+def test_week_by_week_periods_date_their_cancellations():
+    pool = load("complexe-sportif-claude-robillard-swimming-pool")
+
+    assert [(p.valid_from, p.valid_until, len(p.slots)) for p in pool.periods] == [
+        (date(2026, 11, 9), date(2026, 11, 15), 12),
+        (date(2026, 11, 16), date(2026, 11, 22), 13),
+    ]
+    # The two-and-a-half-day closure shows up as cancelled rows in that week only,
+    # and Thursday's reopening at noon is its own slot.
+    assert not any(s.is_cancelled for s in pool.periods[0].slots)
+    cancelled = [
+        (s.weekday, s.start_time, s.end_time) for s in pool.periods[1].slots if s.is_cancelled
+    ]
+    assert cancelled == [
+        (DayOfWeek.TUESDAY, time(9, 0), time(15, 55)),
+        (DayOfWeek.TUESDAY, time(20, 0), time(21, 55)),
+        (DayOfWeek.WEDNESDAY, time(9, 0), time(15, 55)),
+        (DayOfWeek.WEDNESDAY, time(20, 0), time(21, 55)),
+        (DayOfWeek.THURSDAY, time(9, 0), time(12, 0)),
+    ]
+    assert pool.alerts == []
+
+
+def test_cancelled_rows_in_a_long_period_carry_no_date():
+    pool = load("piscine-schubert")
+    term, holidays = pool.periods
+
+    assert (term.valid_from, term.valid_until) == (date(2026, 9, 26), date(2026, 12, 23))
+    # Only the weekday is marked: the page doesn't say which Wednesday is cancelled.
+    cancelled = [(s.weekday, s.start_time, s.audience) for s in term.slots if s.is_cancelled]
+    assert cancelled == [
+        (DayOfWeek.WEDNESDAY, time(14, 0), Audience.ADULTS),
+        (DayOfWeek.WEDNESDAY, time(15, 0), Audience.LANE_SWIMMING),
+        (DayOfWeek.WEDNESDAY, time(20, 0), Audience.LANE_SWIMMING),
+    ]
+    assert (holidays.label, holidays.valid_from, holidays.valid_until) == (
+        "Holiday schedule",
+        date(2026, 12, 27),
+        date(2027, 1, 4),
+    )
+    assert not any(s.is_cancelled for s in holidays.slots)
+
+
+def test_one_activity_on_several_cards_is_several_periods():
+    pool = load("parc-bourbonniere-outdoor-swimming-pool")
+
+    summer = (date(2026, 6, 15), date(2026, 8, 22))
+    assert [(p.activity, (p.valid_from, p.valid_until)) for p in pool.periods] == [
+        ("Open swim", summer),
+        ("Lap swimming", summer),
+        ("Open swim", summer),
+    ]
+    assert [audiences(pool, i) for i in range(3)] == [
+        {Audience.EVERYONE: 7},
+        {Audience.LANE_SWIMMING: 14},
+        {Audience.ADULTS: 7},
+    ]
+    (alert,) = pool.alerts
+    assert alert.is_closure and alert.text == "Off-season. See you next summer!"
+
+
+def test_dated_closure_alert_keeps_its_date_in_the_text():
+    pool = load("pool-cegep-du-vieux-montreal")
+
+    (alert,) = pool.alerts
+    assert alert.is_closure
+    assert alert.text == "The pool is closed on November 12, 2026, due to a student strike."
+    # The date is only in the words: nothing in the parsed data says the closure is over.
+    assert [p.label for p in pool.periods] == ["Summer schedule", "Fall schedule"]
+
+
+def test_alert_about_part_of_the_pool_is_kept_but_not_read_as_a_closure():
+    pool = load("pierrefonds-roxboro-aquatic-complex")
+
+    (alert,) = pool.alerts
+    assert alert.heading == "Swimming pool" and not alert.is_closure
+    assert "no lanes for lap swimming" in alert.text
+    # The lap-swimming timetable is still published, though the alert says it isn't running.
+    lap = next(p for p in pool.periods if p.activity == "Lap swimming")
+    assert audiences(pool, pool.periods.index(lap)) == {Audience.LANE_SWIMMING: 16}
+    assert not any(s.is_cancelled for s in lap.slots)
+
+
 def test_free_text_keeps_sections_and_external_links():
     aquadome = load("michel-leduc-aquatic-complex-aquadome")
 

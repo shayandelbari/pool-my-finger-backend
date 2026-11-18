@@ -201,7 +201,7 @@ def test_new_timetable_with_the_same_text_reuses_the_job_and_keeps_the_notes(ses
     assert pool.access is Access.FREE
     # The schedule was replaced, and the lane slot was put back from the stored answer.
     assert len(session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()) == 1
-    assert sum(slot.is_cancelled for slot in session.exec(select(SwimSlot)).all()) >= 1
+    assert sum(slot.is_cancelled for slot in session.exec(select(SwimSlot)).all()) == 1
 
 
 def test_reworded_text_queues_a_new_job_and_replaces_the_old_notes(session: Session):
