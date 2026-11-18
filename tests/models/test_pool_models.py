@@ -116,7 +116,14 @@ def test_catalog_enums_are_stored_as_their_values():
             "other",
         ],
         (SwimSlot, "source"): ["page", "llm"],
-        (PoolNote, "kind"): ["closure", "lanes", "access", "hours", "general"],
+        (PoolNote, "kind"): [
+            "closure",
+            "partial_closure",
+            "lanes",
+            "access",
+            "hours",
+            "general",
+        ],  # fmt: skip,
     }
 
     for (model, name), values in expected.items():
