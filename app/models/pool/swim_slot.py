@@ -23,6 +23,7 @@ class Audience(StrEnum):
     FAMILIES = "families"
     CHILDREN = "children"
     LANE_SWIMMING = "lane_swimming"
+    SENIORS = "seniors"
     OTHER = "other"
 
 

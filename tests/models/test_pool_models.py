@@ -112,6 +112,7 @@ def test_catalog_enums_are_stored_as_their_values():
             "families",
             "children",
             "lane_swimming",
+            "seniors",
             "other",
         ],
         (SwimSlot, "source"): ["page", "llm"],

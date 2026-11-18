@@ -9,6 +9,23 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-18: `swim_slot.audience` gains `seniors`
+
+Component: `api` · Migration: none · Table owner: Edward
+
+**What:** `Audience` has a new value, `seniors`, between `lane_swimming` and `other`.
+
+**Why:** the review of the first full run found 36 slots whose heading names seniors
+("For seniors", "For seniors (Ages 50 and over)", 55 and 65 too) stored as `other`, so a
+Seniors filter in the app couldn't find them. The other groups in `other` (the
+transgender community, girls and women, people with special needs: 12 slots) stay there
+for now, with their heading kept in `audience_label`, until the app has a filter for them.
+
+**Effect:** no migration: enums are stored as `VARCHAR(20)` with no database constraint
+(`string_enum`), and the model rejects unknown values. Existing rows change at their
+pool's next import, when the scraper classifies the headings again (same day, `scraper`
+commit). Readers of `audience` must accept the new value.
+
 ## 2026-11-17: `pool.postal_code` is optional
 
 Component: `api` · Migration: `3923de3e89d7` · Table owner: Edward
