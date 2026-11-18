@@ -268,16 +268,22 @@ activity also keeps the Supabase free project from being paused for inactivity.
 
 ## Re-check policy (`next_check_at`)
 
-Fetching is cheap (103 pages, conditional requests) and only changed free text costs
-model quota, so checks are frequent enough to keep cancellations current
-(`app/scraper/policy.py`):
+montreal.ca sends no `ETag` or `Last-Modified` (none of the 103 pages, checked on
+2026-11-18), so every check downloads the whole page. That is still cheap: about 5
+minutes for all 103 pages at one every 3 seconds, and only changed free text costs
+model quota. Closures and cancellations can come and go within a day (Claude-Robillard
+was closed for two and a half days), so checks are frequent (`app/scraper/policy.py`):
 
-- **Daily** by default.
+- **Every 6 hours** by default: indoor pools, and outdoor pools with a schedule that is
+  running or upcoming. About 400 requests a day.
 - Outdoor pools with nothing running or upcoming (no open hours or period that hasn't
   ended): **weekly**, except from May 10 to June 30, when summer hours get posted: daily.
 - After a failed check: 6 hours, then 12, 24, 48, then every 3 days.
 
-"Today" is the date in Montreal, not in UTC.
+"Today" is the date in Montreal, not in UTC. The scheduled run (see "Scheduled runs")
+starts every hour and checks whatever is due, so a page is checked at most an hour
+after its time. `/health/scraper` reports a page as **overdue** once it is 3 hours past
+its check time: that is three missed runs, so the schedule has stopped or can't keep up.
 
 ## Catalog data model
 

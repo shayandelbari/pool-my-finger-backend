@@ -7,7 +7,7 @@ from sqlmodel import Session, col, func, select
 from app.models._columns import utc_now
 from app.models.scraper import PageSnapshot, ScrapeTarget
 from app.scraper.discovery import SyncPlan, TargetState
-from app.scraper.status import FAILING_AFTER, STALE_AFTER, TargetFacts
+from app.scraper.status import FAILING_AFTER, OVERDUE_AFTER, TargetFacts
 
 
 def target_states(session: Session) -> list[TargetState]:
@@ -64,7 +64,7 @@ def target_facts(session: Session, now: datetime | None = None) -> TargetFacts:
         inactive_count=len(targets) - len(active),
         due_now=sum(1 for t in active if t.next_check_at <= now),
         never_checked=sum(1 for t in active if t.last_checked_at is None),
-        stale=sum(1 for t in active if t.last_checked_at and t.last_checked_at < now - STALE_AFTER),
+        overdue=sum(1 for t in active if t.next_check_at < now - OVERDUE_AFTER),
         failing=sum(1 for t in active if t.consecutive_failures >= FAILING_AFTER),
         held_imports=held,
         last_checked_at=max(checked, default=None),

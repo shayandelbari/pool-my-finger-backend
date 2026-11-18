@@ -66,13 +66,13 @@ def test_degraded_when_the_database_cannot_be_read():
 
 
 def test_each_freshness_problem_is_reported():
-    report = health(never_checked=3, stale=2, failing=1, held_imports=4)
+    report = health(never_checked=3, overdue=2, failing=1, held_imports=4)
 
     assert report.status == "degraded"
     assert report.in_sync is True  # the targets are right; the data isn't fresh
     assert [problem.split(":")[0] for problem in report.problems] == [
         "3 pages have never been checked",
-        "2 pages not checked for over 8 days",
+        "2 pages are more than 3 hours past their check time",
         "1 pages keep failing",
         "4 page versions were held back from import",
     ]

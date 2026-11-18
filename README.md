@@ -57,7 +57,7 @@ uv run python -m app.scraper import            # copy changed pages into the poo
 
 `check` only stores what it saw (a `page_snapshot`); `import` validates it and updates the catalog.
 A page that looks wrong is held back with a reason instead of replacing good data.
-`/health/scraper` reports pages that are stale, failing or held.
+`/health/scraper` reports pages that are overdue, failing or held.
 
 ### LLM worker
 
