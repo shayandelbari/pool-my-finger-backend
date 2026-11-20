@@ -1,8 +1,8 @@
 """The LLM worker: runs queued model calls within quota (see ARCHITECTURE.md).
 
-It knows nothing about pools or plans. Producers (the scraper, later the plan generator)
-register a job kind and enqueue jobs; the worker claims them, calls the model, checks
-the answer's shape and writes it back to the job row.
+It knows nothing about pools. Producers (today, the scraper) register a job kind and
+enqueue jobs; the worker claims them, calls the model, checks the answer's shape and
+writes it back to the job row.
 
 Layout:
     kinds.py    the registry: kind name -> prompt builder, response schema, models   (pure)

@@ -19,8 +19,8 @@ class JobStatus(StrEnum):
 class LlmJob(SQLModel, table=True):
     """One model call waiting to happen, so calls can wait for quota instead of failing.
 
-    This table is the contract between producers (the scraper, the plan generator) and
-    the LLM worker; see ARCHITECTURE.md. It knows nothing about who created a job:
+    This table is the contract between producers (today, the scraper) and the LLM worker;
+    see ARCHITECTURE.md. It knows nothing about who created a job:
     producers keep a reference to their jobs, never the other way around.
 
     Workers claim queued jobs with SELECT ... FOR UPDATE SKIP LOCKED, so two workers
@@ -37,7 +37,7 @@ class LlmJob(SQLModel, table=True):
     # Which registered job kind this is (e.g. "extract_schedule"). A plain string, not an
     # enum: kinds are registered by producers in code, and this table doesn't list them.
     kind: str = Field(max_length=50)
-    # Whose quota pays for the call (e.g. "scraper", "plans"); each budget maps to its
+    # Whose quota pays for the call (e.g. "scraper"); each budget maps to its
     # own Google project and API key.
     budget: str = Field(max_length=50)
     # Everything the kind's prompt builder needs, so the worker never reads producer

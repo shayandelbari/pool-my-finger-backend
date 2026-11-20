@@ -37,8 +37,8 @@ def test_reserve_counts_up_to_the_limit_and_then_refuses(session: Session):
 
 def test_budgets_models_and_days_are_counted_separately(session: Session):
     assert quota.reserve(session, "scraper", "m", 1, NOW)
-    assert quota.reserve(session, "plans", "m", 1, NOW)
-    assert quota.reserve(session, "scraper", "other", 1, NOW)
+    assert quota.reserve(session, "other", "m", 1, NOW)
+    assert quota.reserve(session, "scraper", "m2", 1, NOW)
     assert not quota.reserve(session, "scraper", "m", 1, NOW)
     assert quota.reserve(session, "scraper", "m", 1, NOW + timedelta(days=1))  # a new day
 

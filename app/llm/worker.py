@@ -86,13 +86,6 @@ def run_batch(
     return report
 
 
-def run_one(session: Session, job_id: int, config: WorkerConfig) -> Outcome | None:
-    """Claim and run one specific job now (for a user who is waiting). None if not runnable."""
-    job = queue.claim(session, utc_now(), job_id=job_id)
-    session.commit()
-    return run_job(session, job, config) if job is not None else None
-
-
 def run_job(
     session: Session, job: LlmJob, config: WorkerConfig, *, now: Callable[[], datetime] = utc_now
 ) -> Outcome:

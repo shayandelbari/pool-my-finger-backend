@@ -10,7 +10,7 @@ from app.core.config import Settings, get_settings
 from app.llm import kinds, quota, worker
 from app.llm.client import GeminiClient, LlmClient
 from app.llm.status import LlmHealth, QueueFacts, QuotaLine, build_health
-from app.llm.worker import BatchReport, Outcome, WorkerConfig
+from app.llm.worker import BatchReport, WorkerConfig
 from app.models._columns import utc_now
 from app.models.llm import JobStatus, LlmJob
 
@@ -50,13 +50,6 @@ def run_batch(
         max_jobs=max_jobs,
         min_interval=get_settings().llm_min_interval_seconds,
     )
-
-
-def run_job_now(
-    session: Session, job_id: int, config: WorkerConfig | None = None
-) -> Outcome | None:
-    """Run one job right away, for a request a user is waiting on."""
-    return worker.run_one(session, job_id, config or worker_config())
 
 
 def llm_health(session: Session, settings: Settings | None = None) -> LlmHealth:

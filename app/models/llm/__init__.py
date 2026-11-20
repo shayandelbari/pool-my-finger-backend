@@ -1,7 +1,7 @@
 """Tables for the LLM job queue and quota tracking.
 
-Shared by every producer (the scraper, the plan generator) and the LLM worker. The API
-never serves these directly. See ARCHITECTURE.md for the contract.
+Shared by every producer (today, the scraper) and the LLM worker. The API never serves
+these directly. See ARCHITECTURE.md for the contract.
 """
 
 from app.models.llm.llm_job import JobStatus, LlmJob

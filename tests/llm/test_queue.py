@@ -43,10 +43,10 @@ def test_claim_order_is_priority_then_age(session: Session):
 
 def test_jobs_are_not_claimed_before_their_time_or_for_paused_budgets(session: Session):
     add(session, not_before=NOW + timedelta(hours=1))
-    plans = add(session, budget="plans")
+    other = add(session, budget="other")
 
-    assert queue.claim(session, NOW, skip_budgets=["plans"]) is None
-    assert queue.claim(session, NOW) is plans
+    assert queue.claim(session, NOW, skip_budgets=["other"]) is None
+    assert queue.claim(session, NOW) is other
 
 
 def test_a_specific_job_can_be_claimed(session: Session):

@@ -14,7 +14,7 @@ from app.llm.client import (
     TemporaryError,
 )
 from app.llm.kinds import JobKind
-from app.llm.worker import Outcome, WorkerConfig, run_batch, run_one
+from app.llm.worker import WorkerConfig, run_batch
 from app.models.llm import JobStatus, LlmJob
 
 NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
@@ -161,13 +161,13 @@ def test_out_of_quota_jobs_wait_for_the_reset_without_losing_an_attempt(session:
 
 
 def test_budget_without_an_api_key_waits_and_other_budgets_still_run(session: Session):
-    plans = add(session, budget="plans", priority=5)
+    other = add(session, budget="other", priority=5)
     scraper = add(session)
 
     report = work(session, FakeClient(GOOD))
 
-    assert report.paused_budgets == {"plans": "no API key for budget 'plans'"}
-    assert (plans.status, plans.attempts) == (JobStatus.QUEUED, 0)
+    assert report.paused_budgets == {"other": "no API key for budget 'other'"}
+    assert (other.status, other.attempts) == (JobStatus.QUEUED, 0)
     assert scraper.status is JobStatus.SUCCEEDED
 
 
@@ -210,14 +210,3 @@ def test_max_jobs_time_budget_and_pacing(session: Session):
     timed = run_batch(session, config(FakeClient()), time_budget=60, clock=lambda: next(ticks))
     assert timed.out_of_time
     assert session.exec(select(LlmJob).where(LlmJob.status == JobStatus.QUEUED)).one()
-
-
-def test_one_job_can_be_run_right_away(session: Session):
-    add(session)
-    wanted = add(session)
-
-    outcome = run_one(session, wanted.id, config(FakeClient(GOOD)))
-
-    assert outcome is Outcome.SUCCEEDED
-    assert wanted.status is JobStatus.SUCCEEDED
-    assert run_one(session, wanted.id, config(FakeClient())) is None  # already done

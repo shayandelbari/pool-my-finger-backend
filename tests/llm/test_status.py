@@ -23,7 +23,7 @@ def test_dead_jobs_missing_keys_and_unknown_kinds_are_problems():
     facts = QueueFacts(
         queued=3,
         dead=2,
-        queued_budgets=frozenset({"scraper", "plans"}),
+        queued_budgets=frozenset({"scraper", "other"}),
         queued_kinds=frozenset({"known", "mystery"}),
     )
 
@@ -34,7 +34,7 @@ def test_dead_jobs_missing_keys_and_unknown_kinds_are_problems():
     assert report.status == "degraded"
     assert report.problems == [
         "2 jobs failed for good: see llm_job.last_error",
-        "jobs are waiting for budget 'plans', which has no API key",
+        "jobs are waiting for budget 'other', which has no API key",
         "jobs of unknown kind 'mystery' are waiting: is it imported in app/kinds.py?",
     ]
 
@@ -84,5 +84,5 @@ def test_worker_config_comes_from_settings():
 
     assert (config.models, config.daily_limits) == (("a", "b"), {"a": 7})
     assert config.client_for("scraper") is config.client_for("scraper")  # one client per budget
-    assert config.client_for("plans") is None  # no key
+    assert config.client_for("other") is None  # no key
     assert config.client_for("unknown-budget") is None

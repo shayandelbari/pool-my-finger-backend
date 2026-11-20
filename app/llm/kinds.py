@@ -20,8 +20,7 @@ class UnknownKind(LookupError):
 @dataclass(frozen=True)
 class JobKind:
     name: str
-    # Builds the full prompt from a job's `input`. Also used to show a user the exact
-    # prompt before it is sent (plan generator), so preview and reality can't differ.
+    # Builds the full prompt from a job's `input`.
     build_prompt: Callable[[dict[str, Any]], str]
     # The answer must be JSON that validates against this model.
     response_model: type[BaseModel]

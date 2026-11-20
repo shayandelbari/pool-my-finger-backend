@@ -31,7 +31,6 @@ class Settings(BaseSettings):
     # Gemini. Each budget is its own Google project with its own key and quota, because
     # Gemini counts requests per project (see ARCHITECTURE.md, "Quota").
     gemini_api_key_scraper: SecretStr = SecretStr("")
-    gemini_api_key_plans: SecretStr = SecretStr("")
     # Models to try, cheapest first, and how many requests a day each budget may send to
     # each. Google changes both: check AI Studio for your project's real names and limits.
     llm_models: list[str] = ["gemini-3.5-flash-lite", "gemini-3.5-flash"]
@@ -40,7 +39,7 @@ class Settings(BaseSettings):
     llm_min_interval_seconds: float = 6.0
 
     def llm_api_key(self, budget: str) -> str:
-        """The API key for a budget ("scraper", "plans"), or "" if it has none."""
+        """The API key for a budget (e.g. "scraper"), or "" if it has none."""
         secret = getattr(self, f"gemini_api_key_{budget}", None)
         return secret.get_secret_value() if isinstance(secret, SecretStr) else ""
 

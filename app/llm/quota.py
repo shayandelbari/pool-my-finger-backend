@@ -1,7 +1,7 @@
 """Daily request quotas per budget and model. Nothing here commits.
 
 Gemini counts requests per day per Google project, and the day rolls over at midnight
-Pacific time. Each budget ("scraper", "plans") is its own Google project, so each has
+Pacific time. Each budget (e.g. "scraper") is its own Google project, so each has
 its own counters.
 """
 
