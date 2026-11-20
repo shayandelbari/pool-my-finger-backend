@@ -16,9 +16,8 @@ imports them from montreal.ca. The API serves them **read-only**: no create, upd
 delete routes for pools or schedules. Only user-owned data (e.g. favorites) gets write
 routes.
 
-**Read `ARCHITECTURE.md`** before working on the scraper, the LLM worker or plan
-generation: it covers the components, the `llm_job` contract, quota, the privacy stance
-and the build order.
+**Read `ARCHITECTURE.md`** before working on the scraper or the LLM worker: it covers
+the components, the `llm_job` contract, quota, the privacy stance and the build order.
 
 ## Workflow
 

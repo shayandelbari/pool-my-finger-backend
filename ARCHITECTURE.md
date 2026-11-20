@@ -8,14 +8,14 @@ When either copy changes, update the other so they stay identical.
 
 | Component | What it does | Where it runs |
 |---|---|---|
-| **API** (`app/`) | Serves pools and schedules to the iOS app (read-only), plus user-owned data and plan requests | Render free web service (tentative) |
+| **API** (`app/`) | Serves pools and schedules to the iOS app (read-only), plus user-owned data | Render free web service (tentative) |
 | **Scraper** (`app/scraper/`) | Fetches the pool pages on montreal.ca, parses them, queues LLM jobs for the free text, imports the results into the catalog tables | GitHub Actions, on a schedule |
-| **LLM worker** (`app/llm/`) | Takes queued jobs from `llm_job`, calls the model within quota, writes the result back to the row | GitHub Actions (batch) and inside the API (interactive) |
+| **LLM worker** (`app/llm/`) | Takes queued jobs from `llm_job`, calls the model within quota, writes the result back to the row | GitHub Actions, after each scraper run |
 | **Database** | Supabase Postgres. Holds the data *and* the job queue: components never call each other directly, they only read and write tables | Supabase free plan |
 
-The LLM worker knows nothing about pools or plans. The scraper and the plan feature are
-**producers**: they create jobs and later consume the results. The worker is the only
-**consumer** of the queue. This is what lets one worker serve both features.
+The LLM worker knows nothing about pools. The scraper is a **producer**: it creates jobs
+and later consumes the results. The worker is the only **consumer** of the queue, so
+another feature that needs a model can add its own job kind without changing the worker.
 
 ## Data goals
 
@@ -144,8 +144,7 @@ The `llm_job` table is the only thing producers and the worker share.
 - **The worker writes**: `status`, `attempts`, `locked_until`, `model`, token counts,
   `result`, `last_error`, timestamps.
 - **Dependency direction**: producers point to jobs, never the reverse
-  (`page_snapshot.llm_job_id`, later `plan_request.llm_job_id`). `llm_job` has no
-  foreign keys to producer tables.
+  (`page_snapshot.llm_job_id`). `llm_job` has no foreign keys to producer tables.
 - **Consumed results** are tracked on the producer's side (`page_snapshot.imported_at`).
 - **Status lifecycle**: `queued → running → succeeded`, or back to `queued` with a later
   `not_before` on a retryable failure, or `dead` after `max_attempts`.
@@ -167,10 +166,6 @@ imports a producer.
   `NOTES_VERSION` (kept in each job's input) goes up when the instructions or the answer
   change; a page read by older instructions is read again at its next check, and the
   catalog keeps the old reading until the new job has succeeded.
-- `generate_plan` (plan feature, later).
-
-The same prompt builder renders the prompt for the worker and for the user-facing
-preview (see Privacy), so what the user sees is exactly what gets sent.
 
 ### How a job runs
 
@@ -215,8 +210,8 @@ America/Los_Angeles because Gemini's daily limits reset at midnight Pacific time
   `not_before`. Nothing is lost; it runs when quota is back.
 - Limits and model names live in settings (`LLM_MODELS`, `LLM_DAILY_REQUESTS`), not code,
   because Google changes them. The defaults are guesses: check AI Studio for the real ones.
-- Each budget maps to its own Google project and API key (`GEMINI_API_KEY_SCRAPER`,
-  `GEMINI_API_KEY_PLANS`), since Gemini rate limits apply per project. A budget without
+- Each budget maps to its own Google project and API key, since Gemini rate limits apply
+  per project. The only budget is `scraper` (`GEMINI_API_KEY_SCRAPER`). A budget without
   a key keeps its jobs queued.
 
 ## Flows
@@ -277,17 +272,6 @@ Things that come with GitHub's scheduler:
 - Secrets (repository Settings > Secrets and variables > Actions): `DB_HOST`, `DB_USER`,
   `DB_PASSWORD` (the Supabase **session pooler**, the same values as `.env`; the direct
   host is IPv6-only and runners use IPv4), and `GEMINI_API_KEY_SCRAPER` for the worker.
-
-### Plan generator (interactive)
-
-1. The app asks for a **preview**: the API renders the exact prompt from the user's
-   de-identified data and returns it, with the free-tier notice.
-2. The user confirms. The API creates a job (`kind = generate_plan`, `budget = plans`)
-   and records the consent.
-3. The API runs the worker function on that job right away as a background task (a cron
-   worker would make the user wait minutes). The app polls until the plan is ready.
-4. If the call has to wait for quota, the job stays queued and the batch worker picks it
-   up later; the app shows "your plan will be ready soon".
 
 ## Re-check policy (`next_check_at`)
 
@@ -386,32 +370,15 @@ Open points: a pool that leaves the seed list stays in the catalog (there is no
 
 ## Privacy and the free tier
 
-**Current stance (student project):** both budgets use Gemini's free tier. Google may use
-free-tier prompts and responses to improve its products, and human reviewers may read
-them. So:
+The scraper uses Gemini's free tier. Google may use free-tier prompts and responses to
+improve its products, and human reviewers may read them. That's fine for public
+montreal.ca text, and it's the only thing a model ever sees: **no user data goes to a
+model** (the same rule is in the iOS repo's CLAUDE.md).
 
-- **Scraper**: sends only public montreal.ca text. No concern.
-- **Plans**: send only de-identified data: no name, email, user ID or exact location;
-  only what the plan needs (e.g. swim history summaries, goals, availability).
-- Before the first plan request, the app shows a notice explaining the above, and every
-  request can show the exact prompt that will be sent (the preview step).
-- Plan job `input` and `result` are cleared a few days after delivery, so the database
-  doesn't keep health data longer than needed.
-
-### Checklist: switching the plans budget to a paid tier
-
-Keep this list current: when you build something that relies on the free-tier
-assumption, add it here.
-
-- [ ] Enable billing on the `plans` Google project; set its paid-tier limits in settings.
-- [ ] Set a spending cap in Google Cloud for that project.
-- [ ] Make sure the `plans` budget can never fall back to a free-tier key or project.
-- [ ] Update the in-app notice and the privacy policy (paid usage isn't used to improve
-      Google's products; check the current terms at switch time).
-- [ ] Decide whether the per-request consent step stays (the prompt preview can stay as a
-      transparency feature either way).
-- [ ] Revisit the retention period for plan job `input` / `result`.
-- [ ] Keep de-identification regardless of tier.
+The AI swim planner ("Finn") and the AI coach, which would have sent de-identified swim
+history to a model, were dropped from scope on 2026-11-19. A future feature that needs
+user data in a prompt would first need a paid tier, de-identified input, a notice to
+users, and a team decision.
 
 ## Build order
 
@@ -437,5 +404,3 @@ commit per component, in dependency order.
    run against the real model. Until then the prompt is untested against a real model.
 2. `api`: catalog read routes; admin status endpoint (stale pools, held imports, queue).
 3. `scraper`: optional new-pool check against the city's open data.
-
-**Later**: plan generator (`api` / `llm`: preview, consent, job, run with `run_job_now`).
