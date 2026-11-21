@@ -9,6 +9,40 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-21: periods and slots keep their ids across imports
+
+Component: `api` · Migration: `5c7a2e9b4d18` · Table owner: Edward
+
+**What:**
+- `swim_period` and `swim_slot` gain `removed_at` (timestamptz, nullable).
+- `swim_period` gets the unique key `uq_swim_period_key` (pool_id, activity, label,
+  valid_from).
+- `swim_slot` gets the unique key `uq_swim_slot_key` (period_id, weekday, start_time,
+  end_time, audience_label, source).
+- The migration merges period cards that share the new key before adding it: their
+  slots move to the oldest row, and the other rows are deleted (11 groups in the live
+  data on 2026-11-21, such as Bourbonnière's two "Open swim" cards with the same dates).
+
+**Why:** planned swims will point at `swim_slot` by foreign key (decided with Shayan on
+2026-11-21, over copying the slot's fields into the planned swim or adding a second key
+column). Until now the import deleted and reinserted a pool's periods and slots on every
+change, so their ids changed and a planned swim would lose its slot. The unique keys are
+how the import finds "the same" row again, and `removed_at` lets a dropped slot stay
+readable ("no longer on the schedule") instead of disappearing under a planned swim.
+Two cards with the same activity, label and dates are one timetable split for display;
+the audience is on each slot, so merging them loses nothing (no slot pair collided).
+
+**Effect:**
+- The import (`scraper` commit, same day) updates matched rows in place, inserts new
+  ones, and sets `removed_at` on rows the page no longer lists; it clears `removed_at`
+  if they come back. Ids stay the same while a row is listed.
+- **Readers must filter `removed_at IS NULL`** to get the current timetable. A removed
+  period's slots are removed too.
+- A change to a slot's times or audience label is a new slot (the old one is marked
+  removed), and a change to a period's start date is a new period. A change to its end
+  date, a slot's audience, ages, cancelled flag or lane count updates the same row.
+- Removed rows are kept for now: when they may be deleted (cleanup) isn't decided yet.
+
 ## 2026-11-18: `swim_slot.notice` and the `partial_closure` note kind
 
 Component: `api` · Migration: `8e5b1f0c2d47` · Table owner: Edward
