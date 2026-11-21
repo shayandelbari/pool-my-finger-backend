@@ -125,6 +125,16 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
   request models only for user-editable data. Scraper-owned tables get an `XImport`
   model instead and a `source_id` (the montreal.ca ID) so imports update existing rows.
   Import every new model module in `app/models/__init__.py`, or Alembic won't see it.
+- **Catalog rows keep their ids** (decided 2026-11-21; the import still replaces rows
+  until the backlog row "Keep slot ids stable across imports" is built): users'
+  scheduled swims point at `swim_slot` by foreign key, so the import reconciles instead
+  of deleting and reinserting. Periods and slots are matched on their natural key (a
+  unique constraint on the existing columns, not an extra id column), updated in place,
+  inserted when new, and given `removed_at` when the page drops them. A row a scheduled
+  swim points at is never deleted.
+- **A scheduled swim's status is computed, never stored**: one pure function turns the
+  slot's current state (cancelled for that date, removed, pool closed, partial closure)
+  into the status the API returns. Only notifications are written, by a separate run.
 - **Internal tables** (`app/models/llm/`, `app/models/scraper/`): bookkeeping tables
   (the LLM job queue, quota usage, scrape targets, page snapshots) are a single table
   class each, with no `XPublic`. They are never exposed by the API; only the pool and
