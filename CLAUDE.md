@@ -74,7 +74,9 @@ app/
   main.py          # creates the FastAPI app, includes routers
   core/config.py   # Settings (pydantic-settings), read from env / .env
   core/db.py       # engine + per-request session (SessionDep)
-  routers/         # one file per API area (health.py, pools.py, ...)
+  core/tokens.py   # verifies Supabase access tokens (pure: no FastAPI)
+  core/auth.py     # current user from the Bearer token (CurrentUserDep)
+  routers/         # one file per API area (health.py, me.py, pools.py, ...)
   models/          # SQLModel tables and Pydantic schemas, one file per table
     _columns.py    # shared column helpers: utc_now(), string_enum()
     llm/           # the LLM job queue and quota tables (shared by producers and the worker)
@@ -164,9 +166,14 @@ pytest finds `app` via `pythonpath = ["."]` in pyproject.toml.
 - Tables in the `public` schema can also be reached through Supabase's Data API with the
   publishable key. Enable RLS on every table and add no policies, so only this backend
   can read or write them.
-- Auth plan (not built yet): the iOS app signs in with Supabase and sends
-  `Authorization: Bearer <jwt>`; the backend verifies the JWT against the project's JWKS
-  (`SUPABASE_JWKS_URL`) with PyJWT. Do not implement passwords or sessions here.
+- **Auth**: the iOS app signs in with Supabase and sends `Authorization: Bearer <jwt>`.
+  `app/core/tokens.py` verifies the token locally with PyJWT against the project's JWKS
+  (ES256 only, never HS256; checks `exp`, `iss` = `SUPABASE_URL/auth/v1`,
+  `aud` = `authenticated`). Protected routes take `user: CurrentUserDep`
+  (`app/core/auth.py`) and use `user.id` (the Supabase user ID, `sub`) to filter
+  user-owned data. Tests override `get_token_verifier` with a key pair made in the test
+  (`tests/jwt_helpers.py`), so they never fetch the real JWKS. Do not implement passwords
+  or sessions here.
 - Never commit `.env` or print secret values. `.env` holds the Supabase keys and DB password.
 
 ## Gotchas

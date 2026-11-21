@@ -21,6 +21,28 @@ class Settings(BaseSettings):
     db_user: str = ""
     db_password: SecretStr = SecretStr("")
 
+    # Supabase Auth, used to verify the access tokens the iOS app sends.
+    # SUPABASE_URL is the project URL (Dashboard > Settings > API Keys), e.g.
+    # https://<project-ref>.supabase.co. SUPABASE_JWKS_URL is optional: it defaults to the
+    # project's public keys endpoint.
+    supabase_url: str = ""
+    supabase_jwks_url: str = ""
+    # Supabase puts "authenticated" in the aud claim of signed-in users' tokens.
+    supabase_jwt_audience: str = "authenticated"
+
+    @property
+    def auth_configured(self) -> bool:
+        return bool(self.supabase_url)
+
+    @property
+    def supabase_jwt_issuer(self) -> str:
+        # Supabase sets iss to the project's Auth URL.
+        return self.supabase_url.rstrip("/") + "/auth/v1"
+
+    @property
+    def supabase_jwks(self) -> str:
+        return self.supabase_jwks_url or self.supabase_jwt_issuer + "/.well-known/jwks.json"
+
     # How the scraper introduces itself to montreal.ca, and how slowly it goes.
     scraper_user_agent: str = (
         "PoolMyFinger/0.1 (+https://github.com/shayandelbari/pool-my-finger-backend)"
