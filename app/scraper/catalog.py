@@ -30,7 +30,7 @@ from app.models.pool import (
     SwimSlotImport,
 )
 from app.scraper.notes import PoolNotes
-from app.scraper.parsing import ParsedPool
+from app.scraper.parsing import ParsedPeriod, ParsedPool, ParsedSlot
 
 # Used when a page's breadcrumb doesn't name its type.
 TYPE_NAMES = {"PISI": "Indoor swimming pool", "PIEX": "Outdoor swimming pool"}
@@ -114,7 +114,7 @@ def write_pool(session: Session, parsed: ParsedPool, snapshot_id: int, now: date
             pool_id=pool.id, source_snapshot_id=snapshot_id, **hours.model_dump()
         )
         session.add(OpeningHours.model_validate(row))
-    for parsed_period in parsed.periods:
+    for parsed_period in merge_cards(parsed.periods):
         period = SwimPeriod.model_validate(
             SwimPeriodImport(
                 pool_id=pool.id,
@@ -129,6 +129,36 @@ def write_pool(session: Session, parsed: ParsedPool, snapshot_id: int, now: date
             session.add(SwimSlot.model_validate(row))
     session.flush()
     return pool
+
+
+def merge_cards(periods: list[ParsedPeriod]) -> list[ParsedPeriod]:
+    """One period per (activity, label, start date): the page sometimes splits a timetable
+    over several cards with the same heading and dates, one per audience (Bourbonnière).
+    The audience is on each slot, so the cards' slots go together, in page order. A slot
+    listed on two of them (same day, times and audience label) is kept once."""
+    merged: dict[tuple[str, str, date], ParsedPeriod] = {}
+    for period in periods:
+        key = (period.activity, period.label, period.valid_from)
+        if key not in merged:
+            merged[key] = period.model_copy(update={"slots": list(period.slots)})
+            continue
+        into = merged[key]
+        if into.valid_until is not None and (
+            period.valid_until is None or period.valid_until > into.valid_until
+        ):
+            into.valid_until = period.valid_until  # the later end (or open-ended) wins
+        into.slots.extend(period.slots)
+    for period in merged.values():
+        first: dict[tuple[object, ...], ParsedSlot] = {}
+        for slot in period.slots:
+            first.setdefault(slot_key(slot), slot)
+        period.slots = list(first.values())
+    return list(merged.values())
+
+
+def slot_key(slot: ParsedSlot) -> tuple[object, ...]:
+    """What makes two page slots of one period the same weekly window."""
+    return (slot.weekday, slot.start_time, slot.end_time, slot.audience_label)
 
 
 LANE_LABEL = "Lane swimming (from the page's description)"

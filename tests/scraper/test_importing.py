@@ -235,3 +235,22 @@ def test_inactive_targets_are_not_imported(session: Session):
     report = import_pending(session, now=NOW)
 
     assert report.outcomes == [] and count(session, Pool) == 0
+
+
+def test_cards_with_the_same_heading_and_dates_become_one_period(session: Session):
+    # Bourbonnière lists "Open swim" on two cards with the same dates, one per audience.
+    _, pool = one_pool(session, "parc-bourbonniere-outdoor-swimming-pool")
+
+    periods = session.exec(select(SwimPeriod).order_by(SwimPeriod.id)).all()  # type: ignore[arg-type]
+    assert [p.activity for p in periods] == ["Open swim", "Lap swimming"]
+    by_period = {
+        p.activity: {
+            s.audience for s in session.exec(select(SwimSlot)).all() if s.period_id == p.id
+        }
+        for p in periods
+    }
+    assert by_period == {
+        "Open swim": {Audience.EVERYONE, Audience.ADULTS},
+        "Lap swimming": {Audience.LANE_SWIMMING},
+    }
+    assert count(session, SwimSlot) == 28
