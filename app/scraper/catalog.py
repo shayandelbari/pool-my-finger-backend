@@ -1,8 +1,12 @@
 """Writing one pool's page into the catalog tables the API serves.
 
-The page is the truth, so a pool's hours and timetables are replaced, never merged row
-by row: a period the city deleted can't linger. Callers wrap this in a savepoint, so the
-app never sees a half-written pool.
+The page is the truth, but periods and slots are reconciled with it, not replaced:
+users' planned swims point at slots, so a slot keeps its id while the page keeps listing
+it. Each import updates the rows the page still lists (matched on their natural key),
+inserts new ones, and sets `removed_at` on the ones it dropped, so nothing the city
+deleted lingers in the current timetable. Opening hours have nothing pointing at them and
+are simply replaced. Callers wrap this in a savepoint, so the app never sees a
+half-written pool.
 """
 
 from datetime import date, datetime
@@ -30,7 +34,7 @@ from app.models.pool import (
     SwimSlotImport,
 )
 from app.scraper.notes import PoolNotes
-from app.scraper.parsing import ParsedPool
+from app.scraper.parsing import ParsedPeriod, ParsedPool, ParsedSlot
 
 # Used when a page's breadcrumb doesn't name its type.
 TYPE_NAMES = {"PISI": "Indoor swimming pool", "PIEX": "Outdoor swimming pool"}
@@ -46,7 +50,11 @@ def page_slot_count(session: Session, pool_id: int) -> int:
         select(func.count())
         .select_from(SwimSlot)
         .join(SwimPeriod, col(SwimPeriod.id) == col(SwimSlot.period_id))
-        .where(SwimPeriod.pool_id == pool_id, SwimSlot.source == SlotSource.PAGE)
+        .where(
+            SwimPeriod.pool_id == pool_id,
+            SwimSlot.source == SlotSource.PAGE,
+            col(SwimSlot.removed_at).is_(None),
+        )
     ).one()
 
 
@@ -61,7 +69,7 @@ def mark_verified(session: Session, source_id: str, snapshot_id: int, now: datet
 
 
 def write_pool(session: Session, parsed: ParsedPool, snapshot_id: int, now: datetime) -> Pool:
-    """Create or update the pool from a validated page, replacing its hours and timetables."""
+    """Create or update the pool from a validated page, reconciling its timetables."""
     assert parsed.region_code and parsed.pool_type_code  # guaranteed by validation
     region = _lookup(session, Region, parsed.region_code, parsed.region_name)
     pool_type = _lookup(
@@ -108,34 +116,128 @@ def write_pool(session: Session, parsed: ParsedPool, snapshot_id: int, now: date
     session.flush()
     assert pool.id is not None
 
-    _clear_schedule(session, pool.id)
+    session.exec(delete(OpeningHours).where(col(OpeningHours.pool_id) == pool.id))  # type: ignore[call-overload]
     for hours in parsed.opening_hours:
         row = OpeningHoursImport(
             pool_id=pool.id, source_snapshot_id=snapshot_id, **hours.model_dump()
         )
         session.add(OpeningHours.model_validate(row))
-    for parsed_period in parsed.periods:
-        period = SwimPeriod.model_validate(
-            SwimPeriodImport(
-                pool_id=pool.id,
-                source_snapshot_id=snapshot_id,
-                **parsed_period.model_dump(exclude={"slots"}),
-            )
-        )
-        session.add(period)
-        session.flush()  # the slots need the period's id
-        for slot in parsed_period.slots:
-            row = SwimSlotImport(period_id=period.id, source=SlotSource.PAGE, **slot.model_dump())
-            session.add(SwimSlot.model_validate(row))
+    _reconcile_periods(session, pool.id, merge_cards(parsed.periods), snapshot_id, now)
     session.flush()
     return pool
+
+
+def _reconcile_periods(
+    session: Session, pool_id: int, periods: list[ParsedPeriod], snapshot_id: int, now: datetime
+) -> None:
+    existing = {
+        (p.activity, p.label, p.valid_from): p
+        for p in session.exec(select(SwimPeriod).where(SwimPeriod.pool_id == pool_id)).all()
+    }
+    listed: set[int] = set()
+    for parsed_period in periods:
+        fields = SwimPeriodImport(
+            pool_id=pool_id,
+            source_snapshot_id=snapshot_id,
+            **parsed_period.model_dump(exclude={"slots"}),
+        )
+        row = existing.get((parsed_period.activity, parsed_period.label, parsed_period.valid_from))
+        if row is None:
+            row = SwimPeriod.model_validate(fields)
+        else:
+            row.sqlmodel_update(fields.model_dump())
+            row.removed_at = None  # listed again
+        session.add(row)
+        session.flush()  # the slots need the period's id
+        assert row.id is not None
+        listed.add(row.id)
+        _reconcile_page_slots(session, row.id, parsed_period.slots, now)
+    for row in existing.values():
+        if row.id not in listed and row.removed_at is None:
+            row.removed_at = now
+            session.add(row)
+            _remove_slots(session, row.id, now)  # model-read lane slots go with it
+
+
+def _reconcile_page_slots(
+    session: Session, period_id: int, slots: list[ParsedSlot], now: datetime
+) -> None:
+    existing = {
+        (s.weekday, s.start_time, s.end_time, s.audience_label): s
+        for s in session.exec(
+            select(SwimSlot).where(
+                SwimSlot.period_id == period_id, SwimSlot.source == SlotSource.PAGE
+            )
+        ).all()
+    }
+    listed: set[tuple[object, ...]] = set()
+    for slot in slots:
+        key = slot_key(slot)
+        listed.add(key)
+        fields = SwimSlotImport(period_id=period_id, source=SlotSource.PAGE, **slot.model_dump())
+        row = existing.get(key)  # type: ignore[arg-type]
+        if row is None:
+            row = SwimSlot.model_validate(fields)
+        else:
+            # Only what the page says changes; the notes import owns `notice`.
+            row.sqlmodel_update(fields.model_dump(exclude={"notice"}))
+            row.removed_at = None
+        session.add(row)
+    for key, row in existing.items():
+        if key not in listed and row.removed_at is None:
+            row.removed_at = now
+            session.add(row)
+
+
+def _remove_slots(session: Session, period_id: int, now: datetime) -> None:
+    session.exec(  # type: ignore[call-overload]
+        update(SwimSlot)
+        .where(col(SwimSlot.period_id) == period_id, col(SwimSlot.removed_at).is_(None))
+        .values(removed_at=now)
+    )
+
+
+def merge_cards(periods: list[ParsedPeriod]) -> list[ParsedPeriod]:
+    """One period per (activity, label, start date): the page sometimes splits a timetable
+    over several cards with the same heading and dates, one per audience (Bourbonnière).
+    The audience is on each slot, so the cards' slots go together, in page order. A slot
+    listed on two of them (same day, times and audience label) is kept once."""
+    merged: dict[tuple[str, str, date], ParsedPeriod] = {}
+    for period in periods:
+        key = (period.activity, period.label, period.valid_from)
+        if key not in merged:
+            merged[key] = period.model_copy(update={"slots": list(period.slots)})
+            continue
+        into = merged[key]
+        if into.valid_until is not None and (
+            period.valid_until is None or period.valid_until > into.valid_until
+        ):
+            into.valid_until = period.valid_until  # the later end (or open-ended) wins
+        into.slots.extend(period.slots)
+    for period in merged.values():
+        first: dict[tuple[object, ...], ParsedSlot] = {}
+        for slot in period.slots:
+            first.setdefault(slot_key(slot), slot)
+        period.slots = list(first.values())
+    return list(merged.values())
+
+
+def slot_key(slot: ParsedSlot) -> tuple[object, ...]:
+    """What makes two page slots of one period the same weekly window."""
+    return (slot.weekday, slot.start_time, slot.end_time, slot.audience_label)
 
 
 LANE_LABEL = "Lane swimming (from the page's description)"
 
 
 def write_notes(
-    session: Session, pool: Pool, notes: PoolNotes, review: list[str], job_id: int, today: date
+    session: Session,
+    pool: Pool,
+    notes: PoolNotes,
+    review: list[str],
+    job_id: int,
+    today: date,
+    now: datetime,
 ) -> None:
     """Apply what a model read in the page's free text, already checked against the page.
 
@@ -147,11 +249,6 @@ def write_notes(
     session.exec(delete(PoolNote).where(col(PoolNote.pool_id) == pool.id))  # type: ignore[call-overload]
     session.exec(  # type: ignore[call-overload]
         update(SwimSlot).where(col(SwimSlot.period_id).in_(periods)).values(notice=None)
-    )
-    session.exec(  # type: ignore[call-overload]
-        delete(SwimSlot).where(
-            col(SwimSlot.period_id).in_(periods), col(SwimSlot.source) == SlotSource.LLM
-        )
     )
 
     def add_note(kind: NoteKind, text: str, language: str = "en", **flags: bool) -> None:
@@ -189,9 +286,9 @@ def write_notes(
 
     period = _period_for_lanes(session, pool.id, today)
     lane_problems = [problem for problem in review if problem.startswith("lane slot")]
-    if notes.lane_slots and period is not None:
-        for slot in notes.lane_slots:
-            row = SwimSlotImport(
+    lane_rows = (
+        [
+            SwimSlotImport(
                 period_id=period.id,
                 weekday=slot.weekday,
                 start_time=slot.start_time,
@@ -201,7 +298,12 @@ def write_notes(
                 lane_count=slot.lane_count,
                 source=SlotSource.LLM,
             )
-            session.add(SwimSlot.model_validate(row))
+            for slot in notes.lane_slots
+        ]
+        if period is not None and period.id is not None
+        else []
+    )
+    _reconcile_lane_slots(session, pool.id, lane_rows, now)
     if notes.lane_slots and (period is None or lane_problems):
         # Lane times with no timetable to attach them to, or times the page itself gets
         # wrong (a day listed twice): keep the page's words and ask a person to look.
@@ -221,6 +323,7 @@ def write_notes(
             .where(
                 col(SwimSlot.period_id).in_(periods),
                 col(SwimSlot.audience) == Audience.LANE_SWIMMING,
+                col(SwimSlot.removed_at).is_(None),
             )
             .values(notice=lane_notice)
         )
@@ -237,8 +340,10 @@ def _has_running_timetable(session: Session, pool_id: int, today: date) -> bool:
             SwimPeriod.pool_id == pool_id,
             col(SwimPeriod.valid_from) <= today,
             (col(SwimPeriod.valid_until).is_(None)) | (col(SwimPeriod.valid_until) >= today),
+            col(SwimPeriod.removed_at).is_(None),
             SwimSlot.source == SlotSource.PAGE,
             col(SwimSlot.is_cancelled).is_(False),
+            col(SwimSlot.removed_at).is_(None),
         )
     ).one()
     return running > 0
@@ -257,18 +362,46 @@ def guess_language(text: str) -> str:
 def _period_for_lanes(session: Session, pool_id: int, today: date) -> SwimPeriod | None:
     """The timetable lane times belong to: the one running today, else the next to start."""
     periods = session.exec(
-        select(SwimPeriod).where(SwimPeriod.pool_id == pool_id).order_by(col(SwimPeriod.valid_from))
+        select(SwimPeriod)
+        .where(SwimPeriod.pool_id == pool_id, col(SwimPeriod.removed_at).is_(None))
+        .order_by(col(SwimPeriod.valid_from))
     ).all()
     running = [p for p in periods if p.valid_from <= today <= (p.valid_until or date.max)]
     upcoming = [p for p in periods if p.valid_from > today]
     return (running or upcoming or [None])[0]
 
 
-def _clear_schedule(session: Session, pool_id: int) -> None:
+def _reconcile_lane_slots(
+    session: Session, pool_id: int, wanted: list[SwimSlotImport], now: datetime
+) -> None:
+    """The lane slots the model read, matched to the ones an earlier reading wrote, so a
+    lane slot keeps its id across readings; the rest are marked removed."""
     periods = select(SwimPeriod.id).where(SwimPeriod.pool_id == pool_id)
-    session.exec(delete(SwimSlot).where(col(SwimSlot.period_id).in_(periods)))  # type: ignore[call-overload]
-    session.exec(delete(SwimPeriod).where(col(SwimPeriod.pool_id) == pool_id))  # type: ignore[call-overload]
-    session.exec(delete(OpeningHours).where(col(OpeningHours.pool_id) == pool_id))  # type: ignore[call-overload]
+    existing = {
+        (s.period_id, s.weekday, s.start_time, s.end_time): s
+        for s in session.exec(
+            select(SwimSlot).where(
+                col(SwimSlot.period_id).in_(periods), SwimSlot.source == SlotSource.LLM
+            )
+        ).all()
+    }
+    listed: set[tuple[object, ...]] = set()
+    for fields in wanted:
+        key = (fields.period_id, fields.weekday, fields.start_time, fields.end_time)
+        if key in listed:
+            continue  # check_meaning already drops repeats; never write one twice
+        listed.add(key)
+        row = existing.get(key)  # type: ignore[arg-type]
+        if row is None:
+            row = SwimSlot.model_validate(fields)
+        else:
+            row.sqlmodel_update(fields.model_dump(exclude={"notice"}))
+            row.removed_at = None
+        session.add(row)
+    for key, row in existing.items():
+        if key not in listed and row.removed_at is None:
+            row.removed_at = now
+            session.add(row)
 
 
 def _lookup[T: (Region, PoolType)](

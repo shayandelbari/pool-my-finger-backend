@@ -43,6 +43,17 @@ def count(session: Session, model: type) -> int:
     return len(session.exec(select(model)).all())
 
 
+def active_slots(session: Session) -> list[SwimSlot]:
+    return [s for s in session.exec(select(SwimSlot)).all() if s.removed_at is None]
+
+
+def slot_ids(session: Session) -> dict[tuple[object, ...], int]:
+    return {
+        (s.weekday, s.start_time, s.end_time, s.audience_label): s.id  # type: ignore[misc]
+        for s in active_slots(session)
+    }
+
+
 def test_import_fills_the_pool_and_its_lookups(session: Session):
     _, pool = one_pool(session, MARQUETTE)
 
@@ -201,7 +212,8 @@ def test_page_that_lost_its_timetable_is_held_and_the_old_data_stays(session: Se
 
     forced = import_pending(session, force=[MARQUETTE], now=NOW + timedelta(days=2))
     assert forced.summary()["imported"] == 1
-    assert count(session, SwimSlot) == 0
+    assert active_slots(session) == []  # kept, but no longer in the timetable
+    assert all(slot.removed_at for slot in session.exec(select(SwimSlot)).all())
     assert target_snapshot.import_error is None
 
 
@@ -235,3 +247,98 @@ def test_inactive_targets_are_not_imported(session: Session):
     report = import_pending(session, now=NOW)
 
     assert report.outcomes == [] and count(session, Pool) == 0
+
+
+def test_cards_with_the_same_heading_and_dates_become_one_period(session: Session):
+    # Bourbonnière lists "Open swim" on two cards with the same dates, one per audience.
+    _, pool = one_pool(session, "parc-bourbonniere-outdoor-swimming-pool")
+
+    periods = session.exec(select(SwimPeriod).order_by(SwimPeriod.id)).all()  # type: ignore[arg-type]
+    assert [p.activity for p in periods] == ["Open swim", "Lap swimming"]
+    by_period = {
+        p.activity: {
+            s.audience for s in session.exec(select(SwimSlot)).all() if s.period_id == p.id
+        }
+        for p in periods
+    }
+    assert by_period == {
+        "Open swim": {Audience.EVERYONE, Audience.ADULTS},
+        "Lap swimming": {Audience.LANE_SWIMMING},
+    }
+    assert count(session, SwimSlot) == 28
+
+
+def test_reimport_updates_slots_in_place_so_their_ids_stay(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    before = slot_ids(session)
+    (cancelled,) = [slot for slot in active_slots(session) if slot.is_cancelled]
+    uncancelled = page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "")
+    site.pages[pool.source_url] = uncancelled.replace("text-danger-reversed", "")
+
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    assert slot_ids(session) == before  # same 30 rows, same ids
+    assert count(session, SwimSlot) == 30 and count(session, SwimPeriod) == 1
+    assert session.get(SwimSlot, cancelled.id).is_cancelled is False
+
+
+def test_a_dropped_slot_is_marked_removed_and_comes_back_with_its_id(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    (monday,) = [slot for slot in active_slots(session) if slot.is_cancelled]
+    # The city drops the cancelled Monday family swim from the timetable.
+    site.pages[pool.source_url] = _drop_row(page(MARQUETTE), "&nbsp;-&nbsp;Cancelled")
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    assert session.get(SwimSlot, monday.id).removed_at == NOW + timedelta(days=1)
+    assert len(active_slots(session)) == 29
+
+    site.pages[pool.source_url] = page(MARQUETTE)  # and lists it again
+    sync(session, site, when=NOW + timedelta(days=2))
+
+    revived = session.get(SwimSlot, monday.id)
+    assert revived.removed_at is None and revived.is_cancelled is True
+    assert len(active_slots(session)) == 30 and count(session, SwimSlot) == 30
+
+
+def test_a_new_time_is_a_new_slot_and_the_old_one_is_removed(session: Session):
+    site, pool = one_pool(session, MARQUETTE)
+    old = {slot.id for slot in active_slots(session) if slot.start_time == time(19, 30)}
+    site.pages[pool.source_url] = page(MARQUETTE).replace("7:30&nbsp;pm", "7:45&nbsp;pm")
+
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    moved = [slot for slot in active_slots(session) if slot.start_time == time(19, 45)]
+    assert moved and old.isdisjoint(slot.id for slot in moved)
+    assert all(session.get(SwimSlot, slot_id).removed_at for slot_id in old)
+
+
+def test_a_period_the_page_dropped_is_removed_with_its_slots(session: Session):
+    site, pool = one_pool(session, "piscine-schubert")
+    term, holidays = session.exec(select(SwimPeriod).order_by(SwimPeriod.valid_from)).all()  # type: ignore[arg-type]
+    holiday_slots = [s.id for s in active_slots(session) if s.period_id == holidays.id]
+    site.pages[pool.source_url] = _without_period(page("piscine-schubert"), "Holiday schedule")
+
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    assert holidays.removed_at == NOW + timedelta(days=1) and term.removed_at is None
+    assert holiday_slots and all(
+        session.get(SwimSlot, slot_id).removed_at for slot_id in holiday_slots
+    )
+    assert {s.period_id for s in active_slots(session)} == {term.id}
+
+
+def _drop_row(html: str, marker: str) -> str:
+    """The page without the one timetable row that holds this text."""
+    assert html.count(marker) == 1
+    at = html.index(marker)
+    start, end = html.rindex("<tr>", 0, at), html.index("</tr>", at) + len("</tr>")
+    return html[:start] + html[end:]
+
+
+def _without_period(html: str, label: str) -> str:
+    """The page without the timetable card whose label is this."""
+    at = html.index(label)
+    start = html.rindex('<div class="wrapper wrapper-complex', 0, at)
+    nxt = html.find('<div class="wrapper wrapper-complex', at)
+    end = nxt if nxt != -1 else html.index("</section>", at)
+    return html[:start] + html[end:]

@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import datetime, time
 from enum import StrEnum
 
 import sqlalchemy as sa
@@ -52,11 +52,29 @@ class SwimSlotBase(SQLModel):
 
 
 class SwimSlot(SwimSlotBase, table=True):
-    """A weekly swim window for one audience. It can be cancelled without being deleted."""
+    """A weekly swim window for one audience. It can be cancelled without being deleted.
+
+    Its id stays the same across imports while the page lists the same window (matched on
+    period, weekday, times, audience label and source), because planned swims point at it.
+    """
 
     __tablename__ = "swim_slot"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "period_id",
+            "weekday",
+            "start_time",
+            "end_time",
+            "audience_label",
+            "source",
+            name="uq_swim_slot_key",
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True, sa_type=sa.BigInteger)
+    # When the page (or, for lane slots read by the model, its text) stopped listing this
+    # window. Set instead of deleting; cleared if it comes back.
+    removed_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
 
 
 class SwimSlotPublic(SwimSlotBase):

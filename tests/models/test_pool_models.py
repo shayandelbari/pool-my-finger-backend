@@ -17,7 +17,9 @@ from app.models.pool import (
     Region,
     SlotSource,
     SwimPeriod,
+    SwimPeriodPublic,
     SwimSlot,
+    SwimSlotPublic,
 )
 
 
@@ -218,3 +220,33 @@ def test_public_pool_hides_scraper_ids_and_import_keeps_them():
     assert "source_snapshot_id" not in PoolPublic.model_fields
     assert "source_id" in PoolImport.model_fields
     assert "source_snapshot_id" in PoolImport.model_fields
+
+
+def unique_keys(model: type) -> dict[str, list[str]]:
+    table = model.__table__  # type: ignore[attr-defined]
+    return {
+        c.name: [col.name for col in c.columns]
+        for c in table.constraints
+        if isinstance(c, sa.UniqueConstraint)
+    }
+
+
+def test_periods_and_slots_have_the_natural_key_the_import_matches_on():
+    assert unique_keys(SwimPeriod) == {
+        "uq_swim_period_key": ["pool_id", "activity", "label", "valid_from"]
+    }
+    assert unique_keys(SwimSlot) == {
+        "uq_swim_slot_key": [
+            "period_id", "weekday", "start_time", "end_time", "audience_label", "source",
+        ]
+    }  # fmt: skip
+
+
+def test_periods_and_slots_are_marked_removed_not_deleted():
+    for model in (SwimPeriod, SwimSlot):
+        column = model.__table__.c.removed_at  # type: ignore[attr-defined]
+        assert column.nullable is True and column.type.timezone is True
+    assert make_period().removed_at is None and make_slot().removed_at is None
+    # Bookkeeping: the API filters on it rather than serving it.
+    assert "removed_at" not in SwimPeriodPublic.model_fields
+    assert "removed_at" not in SwimSlotPublic.model_fields

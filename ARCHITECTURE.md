@@ -235,7 +235,8 @@ Three commands, each safe to run again at any time (`python -m app.scraper ...`)
      yet. Versions with the same `notes_hash` share one job.
    - A page that is unchanged refreshes `pool.last_verified_at`.
 3. **`import`**: for every pool whose catalog rows don't match its target's current
-   snapshot: validate (`validate.py`), then replace that pool's rows inside a savepoint.
+   snapshot: validate (`validate.py`), then reconcile that pool's rows with the page
+   inside a savepoint (see "Who writes what" below).
    A page that fails validation, or lost more than half its timetable without announcing
    a closure, is **held**: the reason goes in `page_snapshot.import_error`, the old data
    stays, and health reports it. `import --force <source_id>` imports a held page after a
@@ -303,8 +304,8 @@ now; `docs/model-changes.md` has the reasoning for every change.
 | `region` | `code` «unique» (`RDPPAT`), `name` | Was `Borough` / `Region`. Code from the page. |
 | `pool` | `source_id` «unique» (slug), `source_url`, `name`, `pool_type` (`PISI` / `PIEX`), `region_id`, `street_address`, `postal_code`, `latitude`, `longitude`, `phone`, `image_url`, `access` (`free` / `paid` / `unknown`), `fees_note`, `external_schedule_url`, `closure_notice`, `closure_source`, `last_verified_at`, `source_snapshot_id` | No scraping bookkeeping (that's `scrape_target`). No stored status: "open now" is computed. |
 | `opening_hours` | `pool_id`, `weekday?`, `opens`, `closes`, `valid_from?`, `valid_until?`, `is_closed` | Building hours from JSON-LD. `is_closed` = the 00:00/00:00 marker. |
-| `swim_period` | `pool_id`, `activity` ("Open swim"), `label` (raw), `valid_from`, `valid_until?`, `source_snapshot_id` | Was `Schedule`. No `is_current` / `end_date_known`: computed / `NULL`. |
-| `swim_slot` | `period_id`, `weekday`, `start_time`, `end_time`, `audience_label` (raw), `audience` (`everyone` / `adults` / `families` / `children` / `lane_swimming` / `seniors` / `other`), `min_age?`, `max_age?`, `is_cancelled`, `lane_count?`, `source` (`page` / `llm`), `notice?` | Was `TimeBlock` / `FreeSwimSlot`. Lane prose becomes `lane_swimming` slots with `source = llm`. |
+| `swim_period` | `pool_id`, `activity` ("Open swim"), `label` (raw), `valid_from`, `valid_until?`, `source_snapshot_id`, `removed_at?` | Was `Schedule`. No `is_current` / `end_date_known`: computed / `NULL`. |
+| `swim_slot` | `period_id`, `weekday`, `start_time`, `end_time`, `audience_label` (raw), `audience` (`everyone` / `adults` / `families` / `children` / `lane_swimming` / `seniors` / `other`), `min_age?`, `max_age?`, `is_cancelled`, `lane_count?`, `source` (`page` / `llm`), `notice?`, `removed_at?` | Was `TimeBlock` / `FreeSwimSlot`. Lane prose becomes `lane_swimming` slots with `source = llm`. |
 | `pool_note` | `pool_id`, `kind` (`closure` / `partial_closure` / `lanes` / `access` / `hours` / `general`), `text` (original), `language`, `possibly_stale`, `needs_review`, `llm_job_id` | Model output, always with the original text. |
 
 Times are Montreal wall-clock (`time` + `date`, no time zone); the API combines them with
@@ -318,14 +319,16 @@ The catalog stores what the page says; these rules turn it into "can I swim ther
 this date". They belong in the read routes, not in the import, so they can change
 without re-scraping.
 
+- **Only rows with `removed_at IS NULL` are the current timetable.** A removed slot is
+  kept so a planned swim that points at it can say "no longer on the schedule".
 - **Periods that have ended are kept** (the page still lists them). Filter by
   `valid_from <= date <= valid_until`.
 - **A cancelled slot is cancelled for one occurrence: the first one after the pool's
   `last_verified_at`.** The page marks a weekly row " - Cancelled" without saying which
   week. From how the city uses the mark (Shayan, Nov 18): it means the next occurrence,
   and a mark that is still there after that occurrence has passed means the following
-  one is cancelled too. Every check re-reads the page and every import replaces the
-  slots, so a slot is flagged only if the latest check still saw the mark, and
+  one is cancelled too. Every check re-reads the page and every import rewrites each
+  slot's flag from it, so a slot is flagged only if the latest check still saw the mark, and
   `last_verified_at` is when that check happened. Examples, for a Wednesday slot:
   - Checked Tuesday with the mark: Wednesday is cancelled.
   - Checked Thursday, mark still there: next Wednesday is cancelled (it is ongoing).
@@ -344,12 +347,23 @@ without re-scraping.
 Who writes what in the catalog:
 
 - **Structured import** (from the parser): everything except the fields below. It
-  replaces a pool's `opening_hours`, `swim_period` and `swim_slot` rows each time.
+  replaces a pool's `opening_hours`, and **reconciles** its `swim_period` and page
+  `swim_slot` rows, because planned swims point at slots by id:
+  - Timetable cards with the same activity, label and start date are one period
+    (Bourbonnière splits one timetable over a card per audience).
+  - A period is matched on (pool, activity, label, start date), a slot on (period,
+    weekday, start, end, audience label, source): both are unique keys.
+  - A matched row is updated in place (end date; audience, ages, cancelled flag, lane
+    count), a new one is inserted, and one the page no longer lists gets `removed_at`
+    (a removed period's slots too). A row that comes back has `removed_at` cleared and
+    keeps its id.
+  - So a changed time or audience label is a new slot, and the old one is removed.
+  - Nothing is deleted. When removed rows may be cleaned up isn't decided yet.
 - **Notes import** (from a model, checked against the page): `pool.access`, `fees_note`,
   `external_schedule_url`, a closure with `closure_source = description`, all
-  `pool_note` rows, `swim_slot` rows with `source = llm`, and `swim_slot.notice`. The structured import
-  leaves these alone, except that replacing a schedule removes the lane slots, which the
-  notes import then puts back from the stored job result.
+  `pool_note` rows, `swim_slot` rows with `source = llm`, and `swim_slot.notice`. The
+  structured import leaves these alone. Lane slots are reconciled the same way: matched
+  on (period, weekday, start, end), so a lane slot keeps its id across readings.
 - Which closure counts, from strongest to weakest:
   1. The page's own alert box (`closure_source = page_alert`) always wins.
   2. A closure only the description states counts (`closure_source = description`)

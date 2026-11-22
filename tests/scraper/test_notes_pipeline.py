@@ -217,6 +217,7 @@ def test_new_timetable_with_the_same_text_reuses_the_job_and_keeps_the_notes(ses
     slot = lane("monday", "20:30", "21:25", 6, monday)
     run_worker(session, answer(access="free", lane_slots=[slot]))
     scrape(session, site, when=NOW + timedelta(hours=1))
+    lane_id = session.exec(select(SwimSlot.id).where(SwimSlot.source == SlotSource.LLM)).one()
 
     # A slot is cancelled on the page: the data changes, the free text doesn't.
     site.pages[pool.source_url] = page(LORANGE).replace(
@@ -231,8 +232,9 @@ def test_new_timetable_with_the_same_text_reuses_the_job_and_keeps_the_notes(ses
     first, second = session.exec(select(PageSnapshot).order_by(PageSnapshot.id)).all()  # type: ignore[arg-type]
     assert first.llm_job_id == second.llm_job_id and first.notes_hash == second.notes_hash
     assert pool.access is Access.FREE
-    # The schedule was replaced, and the lane slot was put back from the stored answer.
-    assert len(session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()) == 1
+    # The schedule was updated in place, and the lane slot is the same row as before.
+    (lane_slot,) = session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()
+    assert lane_slot.id == lane_id and lane_slot.removed_at is None
     assert sum(slot.is_cancelled for slot in session.exec(select(SwimSlot)).all()) == 1
 
 
@@ -347,3 +349,26 @@ def test_pages_read_by_older_instructions_are_read_again(session: Session):
     run_worker(session, answer(access="paid"), when=NOW + timedelta(days=1))
     scrape(session, site, when=NOW + timedelta(days=1, hours=1))
     assert pool.access is Access.PAID
+
+
+def test_lane_times_the_model_no_longer_reads_are_marked_removed(session: Session):
+    site, pool = start(session, LORANGE)
+    monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
+    morning = lane("monday", "10:00", "11:55", 3, monday)
+    noon = lane("monday", "12:00", "12:55", 3, monday)
+    run_worker(session, answer(lane_slots=[morning, noon]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+    ids = dict(
+        session.exec(
+            select(SwimSlot.start_time, SwimSlot.id).where(SwimSlot.source == SlotSource.LLM)
+        ).all()
+    )
+
+    # The text changes, and the new reading has only the morning lanes.
+    site.pages[pool.source_url] = page(LORANGE).replace("Three lanes", "Two lanes", 1)
+    scrape(session, site, when=NOW + timedelta(days=1))
+    run_worker(session, answer(lane_slots=[morning]), when=NOW + timedelta(days=1))
+    scrape(session, site, when=NOW + timedelta(days=1, hours=1))
+
+    assert session.get(SwimSlot, ids[time(10)]).removed_at is None  # same row, kept
+    assert session.get(SwimSlot, ids[time(12)]).removed_at is not None

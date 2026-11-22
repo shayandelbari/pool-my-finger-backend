@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
@@ -16,15 +16,28 @@ class SwimPeriodBase(SQLModel):
 
 
 class SwimPeriod(SwimPeriodBase, table=True):
-    """One timetable for a pool, and the dates it covers."""
+    """One timetable for a pool, and the dates it covers.
+
+    The import matches a period to the page by its natural key (pool, activity, label,
+    start date) and updates it in place, so its id, and its slots' ids, stay the same
+    while the page keeps listing it. Cards on the page that share that key are one period.
+    """
 
     __tablename__ = "swim_period"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "pool_id", "activity", "label", "valid_from", name="uq_swim_period_key"
+        ),
+    )
 
     id: int | None = Field(default=None, primary_key=True, sa_type=sa.BigInteger)
     # Integer, not bigint: page_snapshot.id is an integer.
     source_snapshot_id: int = Field(
         foreign_key="page_snapshot.id", sa_type=sa.Integer, ondelete="RESTRICT", index=True
     )
+    # When the page stopped listing this period. Set instead of deleting, so what points
+    # at its slots (a user's planned swim) keeps working; cleared if the page lists it again.
+    removed_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
 
 
 class SwimPeriodPublic(SwimPeriodBase):

@@ -139,7 +139,7 @@ def import_notes(session: Session, report: ImportReport, *, now: datetime | None
         cleaned, dropped = notes.check_meaning(extracted, snapshot.content)
         with session.begin_nested():
             catalog.write_notes(
-                session, pool, cleaned, dropped, job.id, notes.today_in_montreal(now)
+                session, pool, cleaned, dropped, job.id, notes.today_in_montreal(now), now
             )
             snapshot.notes_imported_at = now
             session.add(snapshot)
