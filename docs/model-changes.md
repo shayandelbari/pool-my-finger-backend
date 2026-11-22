@@ -2,7 +2,8 @@
 
 Every change to a table or a model (new table, new or renamed column, type change,
 removed column) is recorded here with its reasoning, in the same commit as the change.
-Newest first. Also update `docs/uml.drawio` when the change shows up in the diagram.
+Newest first. Also update `docs/domain-model.md` (and the Drive `uml.drawio`) when the
+change shows up in the model.
 
 Entry format: date, title, component and migration, then **What**, **Why** and anything
 a reader of the data needs to know (**Effect**).

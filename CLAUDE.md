@@ -28,7 +28,8 @@ the components, the `llm_job` contract, quota, the privacy stance and the build 
 - **Every feature ships with tests**, in the same commit.
 - **Every model change is documented and reasoned** in `docs/model-changes.md`, in the
   same commit as the change: what changed, why, the migration ID, and what it means for
-  existing data. Update `docs/uml.drawio` when the diagram is affected.
+  existing data. Update `docs/domain-model.md` when the model is affected, and the
+  team's `uml.drawio` in Google Drive with it (the diagram for people; same model).
 - Don't commit; leave changes in the working tree for review.
 - **Do not create or edit gitignored files (such as `.env`) without asking first.**
   They don't show up in `git diff`, so changes there can't be reviewed.
@@ -88,7 +89,7 @@ app/
   llm/             # the LLM worker component (module map in its __init__.py)
 migrations/        # Alembic: env.py, script.py.mako, versions/ (one file per migration)
 alembic.ini        # Alembic settings (the DB URL comes from app settings, not here)
-docs/              # model-changes.md (reasoned log of model changes), uml.drawio
+docs/              # model-changes.md (reasoned log of model changes), domain-model.md (the UML as text)
 tests/             # pytest tests, mirror the app structure
   conftest.py      # session (in-memory SQLite) and db_session (Postgres, rolled back)
   fixtures/montreal/  # saved montreal.ca pages (listing/, pools/) and its robots.txt
