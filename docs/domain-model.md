@@ -3,14 +3,16 @@
 The domain model of Pool My Finger in text form, for people and AI agents working in
 this repo. It replaces `docs/uml.drawio`.
 
-- **The diagram for people** is `uml.drawio` in the team's Google Drive
-  (https://app.diagrams.net/#G1omuWKNB_ZWmGiF-84khXkvzIFONnqvG-, pages "Domain model" and
-  "Class diagram"). This file and that diagram describe the same model: when one changes,
-  update the other.
+- **The diagram for people** is the UML in the team's Google Drive
+  (https://drive.google.com/file/d/1-tEAkCrl6W2z_ZGhADwwu5_UL4r8TuOg/view, pages "Domain model"
+  and "Class diagram"). The up-to-date copy (2026-11-23) is `claude/uml_diagram.drawio` in the
+  claude.ai project "Pool My Finger"; upload it over the Drive file as a new version. The
+  project's older `UMl_Diagram.drawio` (2026-11-09) is legacy. This file and the diagram
+  describe the same model: when one changes, update the other.
 - **The tables** are the reference for what is built. Class names here are the UML's;
   the table each one maps to is listed with it. `docs/model-changes.md` has the reasoning
   for every table change.
-- Last updated 2026-11-21, after the team meeting that day (see "Decisions" at the end).
+- Last updated 2026-11-23, after the user-data tables were added (see "Decisions" at the end).
 
 Status: **built** (a table exists), **planned** (Phase 1, no table yet),
 **Phase 2** (later), **derived** (computed, never stored), **value** (in memory only).
@@ -74,37 +76,35 @@ classDiagram
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| Profile | `profile` | built | id (Supabase Auth user id), username (unique, case-insensitive), displayName, timezone, homeRegion? |
-| UserSchedule | `user_schedule` | built | one per profile; the in-app calendar, source of truth |
-| ScheduledSwim | — | planned | slot (FK to `swim_slot`), startsAt, endsAt, status (planned / cancelled by the user), googleEventId?, invitedFrom? (SwimInvite) |
-| SwimBuddy | — | planned | requester, addressee (Profile), status (pending / accepted / declined / blocked), createdAt, respondedAt? |
-| SwimInvite (was SwimBuddy) | — | planned | swim (the organizer's ScheduledSwim), invitee (Profile), status (invited / accepted / declined), respondedAt? |
+| Profile | `profile` | built | id (Supabase Auth user id), username (unique ignoring case), displayName?, timezone, homeRegion? |
+| UserSchedule | `user_schedule` | built | one per profile. Nothing points at it since 2026-11-23 (planned swims belong to the profile); whether to drop it is open |
+| ScheduledSwim | `scheduled_swim` | built | profile, slot (FK to `swim_slot`), startsAt, endsAt, status (planned / cancelled by the user), reminderMinutesBefore? (15 / 60 / 120), googleEventId?, series?, invitedFrom?, groupRoot? |
+| ScheduledSwimSeries | `scheduled_swim_series` | built | profile, slot, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date) |
+| SwimBuddy | `swim_buddy` | built | requester, addressee (Profile), status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
+| ScheduledSwimInvite (was SwimInvite) | `scheduled_swim_invite` | built | swim (the inviter's own ScheduledSwim), swimBuddy (the connection to the invitee), status (invited / accepted / declined), createdAt, respondedAt? |
 | Notification | — | planned | profile, kind, swim?, onDate?, message, cityText?, checkedAt?, readAt? |
 
 ```mermaid
 classDiagram
   Profile "1" *-- "1" UserSchedule : owns
-  UserSchedule "1" *-- "0..*" ScheduledSwim : owns
-  SwimSlot "0..*" -- "0..1" ScheduledSwim : commits
+  Profile "1" *-- "0..*" ScheduledSwim : plans
+  Profile "1" *-- "0..*" ScheduledSwimSeries : repeats
+  ScheduledSwimSeries "0..1" -- "1..*" ScheduledSwim : one per date
+  SwimSlot "1" -- "0..*" ScheduledSwim : commits
+  ScheduledSwim "0..1" -- "0..*" ScheduledSwim : invitedFrom / groupRoot
   Profile "1" -- "0..*" SwimBuddy : requester or addressee
-  ScheduledSwim "1" *-- "0..*" SwimInvite : invites
-  SwimInvite "0..*" -- "1" Profile : invitee
+  ScheduledSwim "1" *-- "0..*" ScheduledSwimInvite : invites
+  ScheduledSwimInvite "0..*" -- "1" SwimBuddy : sent over
   Profile "1" *-- "0..*" Notification : gets
-  class UserSchedule {
-    +swims(range) ScheduledSwim
-    +add(slot, start, end) ScheduledSwim
-    +conflicts(start, end) BusyInterval
-    +cancel(swim)
-  }
   class ScheduledSwim {
     +slot() SwimSlot
     +pool() Pool
     +scheduleStatus(date) SwimStatus
-    +invite(buddies) SwimInvite
+    +invite(buddies) ScheduledSwimInvite
     +reschedule(start, end)
     +cancel()
   }
-  class SwimInvite {
+  class ScheduledSwimInvite {
     +accept() ScheduledSwim
     +decline()
   }
@@ -123,8 +123,17 @@ classDiagram
   One pure function computes it from the catalog. Only notifications are written.
 - **SwimBuddy is the two-person connection**, added by exact username and accepted by the
   other person, with a daily request limit. It matches the iOS app's `SwimBuddy`.
-- **A swim can invite any of the organizer's accepted buddies** (one SwimInvite each).
-  Each one who accepts gets their own ScheduledSwim, which points back with `invitedFrom`.
+- **Planned swims belong to the profile** (2026-11-23). A weekly repeat is a
+  ScheduledSwimSeries with one ScheduledSwim per date, so one date can be paired, logged
+  or cancelled alone, and "this and all future" deletes the series' rows from a date on.
+- **Anyone in a swim can invite any number of their accepted buddies** (one
+  ScheduledSwimInvite per connection). Each one who accepts gets their own ScheduledSwim,
+  pointing at the swim the invite came from (`invitedFrom`) and at the first organizer's
+  swim (`groupRoot`, empty on the organizer's own), so "swimming with" is everyone whose
+  swim shares the root.
+- **One SwimBuddy row per pair.** A declined request is kept and counted
+  (`declinedCount`), so the API can limit how often someone asks again; a new request
+  reuses the row.
 - **Notifications are in-app only** (no push until the team has a paid Apple Developer
   account), and schedule notices are written only for swims in the next 48 hours.
 
@@ -159,19 +168,23 @@ Follows the app's decisions of 2026-11-21 (Brett): the iOS `SwimSession` model a
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| SwimSession | — | planned | profile, startsAt (date and start time, not in the future), pool? **or** otherPoolName? (free text), poolLengthMeters (25 default, not shown), notes?, plannedSwim? (the ScheduledSwim it logs) |
-| SwimExercise | — | planned | session or set, position, stroke (default mixed), distanceMeters?, durationSeconds?, restAfterSeconds? (only outside a set), repeatCount (1–50) |
-| SwimSet | — | planned | session, position, rounds (1–50), items: exercises and rests (seconds) in order |
-| Goal | — | planned | profile (one goal per user), type (swims / time / metres per week), weeklyTarget, updatedAt |
+| SwimSession | `swim_session` | built | id (UUID made by the app), profile, startedAt (not in the future), pool? **or** otherPoolName? (or neither), poolLengthMeters (25 default, not shown), notes?, isHealthKit, scheduledSwim? (the planned swim it logs, at most one log each) |
+| SwimExercise | `swim_exercise` | built | session, set? (when inside a set), position, stroke (default mixed), distanceMeters?, durationSeconds? (one required), restAfterSeconds? (only outside a set), repeatCount (1–50) |
+| SwimSet | `swim_set` | built | session, position, rounds (1–50); items are its exercises and rests in one order |
+| SwimSetRest | `swim_set_rest` | built | set, position, seconds |
+| Goal | `goal` | built | profile, weekStart, type (frequency / distance_meters / time_mins), goalValue, valueAchieved?; one row per week |
+| CFlo | `cflo` | built | profile, weekStart, score; one per week |
 | ProgressSummary | — | derived | rangeStart, rangeEnd, sessionCount, totalDistanceMeters, totalDurationSeconds |
 
 ```mermaid
 classDiagram
   Profile "1" *-- "0..*" SwimSession : logs
-  Profile "1" *-- "0..1" Goal : sets
+  Profile "1" *-- "0..*" Goal : one per week
+  Profile "1" *-- "0..*" CFlo : one per week
   SwimSession "1" *-- "0..*" SwimExercise : workout
   SwimSession "1" *-- "0..*" SwimSet : workout
   SwimSet "0..1" *-- "1..*" SwimExercise : rounds of
+  SwimSet "1" *-- "0..*" SwimSetRest : rests
   SwimSession "0..1" -- "0..1" ScheduledSwim : may fulfil
   SwimSession ..> ProgressSummary : derives
   class SwimSession {
@@ -189,11 +202,12 @@ classDiagram
 - **Rest counts toward time**: an exercise's rest follows each repeat; rest after the last
   repetition counts unless nothing comes after it in the swim. A swim's total time is
   exercise times plus counted rest; there is no typed total.
-- **One goal at a time**, carried over week to week until the user changes it; saving a
-  new goal replaces it, whatever its type.
 - A planned swim with a linked log counts as logged. History and trends come from all of a
   user's logs, manual or pre-filled from Apple Health.
-- **C.Flo** (the Home score) is not modelled yet: what it stores is still being decided.
+- **One goal at a time, stored per week**: when a week starts the API copies the current
+  goal into that week's row; saving a new goal replaces the current week's row.
+  `valueAchieved` is set when the week ends and updated if a swim from that week changes.
+- **C.Flo** (the Home score) stores one score per week; where it's calculated is still open.
 
 ## 6. Apple Health and leaderboards (Phase 2)
 
@@ -230,10 +244,28 @@ classDiagram
   hand.
 - **Push device tokens**: not until push notifications are back in scope.
 - **Raw HealthKit data**: stays on the phone. Heart rate isn't read.
-- **C.Flo**: what it stores is still being decided.
+- **How C.Flo is calculated**: still being decided (only the weekly score is stored).
+
+## Open (TBD)
+
+- **`user_schedule`**: planned swims belong to the profile since 2026-11-23, so nothing
+  points at it. Don't drop it yet; decide later.
+- **Where C.Flo is calculated**: only the weekly score is stored.
+- **Limits**: how often someone can ask again after a decline (`declinedCount`), and the
+  daily request limit's number. The backend has no limit on buddies per swim; the app may.
+- **Deleting a group's root swim**: the API should move the group to another root first.
+- **Notifications, CalendarConnection**: planned, no table yet.
 
 ## Decisions
 
+- 2026-11-23 (Brett and the head of backend): tables for what the iOS app has built.
+  Planned swims belong to the profile, with weekly repeats (series) and reminders; anyone
+  in a swim can invite any number of buddies (invite per connection, group root). One
+  SwimBuddy row per pair, declines kept and counted. A logged swim's workout is three
+  tables (exercises, sets, set rests); its id is a UUID, every other new id an int.
+  `isHealthKit` flag instead of a workout link for now. Goals are stored per week with
+  the value achieved; C.Flo is one score per week. Profile loses `avatar_url`, its display
+  name is optional and usernames are unique ignoring case.
 - 2026-11-21 (team meeting): users create swims by hand, so FreeWindow is gone and
   BusyInterval is only for a conflict warning. SwimBuddy is a two-person connection; a swim
   can invite any accepted buddies (SwimInvite). Apple Health syncs id, start, end and

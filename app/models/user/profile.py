@@ -8,9 +8,10 @@ from app.models._columns import utc_now
 
 
 class ProfileBase(SQLModel):
-    username: str = Field(sa_type=sa.Text, unique=True, index=True)
-    display_name: str = Field(sa_type=sa.Text)
-    avatar_url: str = Field(sa_type=sa.Text)
+    # Unique ignoring case: see the index in Profile.__table_args__.
+    username: str = Field(sa_type=sa.Text)
+    # Optional: the app shows the username when there is none.
+    display_name: str | None = Field(default=None, sa_type=sa.Text)
     home_region_id: int | None = Field(
         default=None,
         foreign_key="region.id",
@@ -29,6 +30,11 @@ class Profile(ProfileBase, table=True):
     """
 
     __tablename__ = "profile"
+    __table_args__ = (
+        # "Ada" and "ada" are the same username: Swim Buddies add each other by exact
+        # username, typed in any case.
+        sa.Index("uq_profile_username_lower", sa.text("lower(username)"), unique=True),
+    )
 
     id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
     created_at: datetime = Field(default_factory=utc_now)
@@ -51,6 +57,5 @@ class ProfileUpdate(SQLModel):
 
     username: str | None = None
     display_name: str | None = None
-    avatar_url: str | None = None
     home_region_id: int | None = None
     timezone: str | None = None

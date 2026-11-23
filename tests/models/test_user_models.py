@@ -1,6 +1,8 @@
 from uuid import UUID
 
+import pytest
 import sqlalchemy as sa
+from sqlmodel import Session
 
 from app.models.user import user_schedule as schedule_module
 from app.models.user.profile import Profile, ProfileCreate, ProfileUpdate
@@ -14,7 +16,6 @@ def make_profile() -> Profile:
         id=PROFILE_ID,
         username="ada",
         display_name="Ada",
-        avatar_url="https://example.com/ada.png",
         timezone="America/Toronto",
     )
 
@@ -61,7 +62,6 @@ def test_profile_create_is_what_the_client_sends():
     assert set(ProfileCreate.model_fields) == {
         "username",
         "display_name",
-        "avatar_url",
         "home_region_id",
         "timezone",
     }
@@ -75,3 +75,26 @@ def test_profile_update_fields_are_all_optional():
 def test_user_schedule_has_no_create_or_update_model():
     assert not hasattr(schedule_module, "UserScheduleCreate")
     assert not hasattr(schedule_module, "UserScheduleUpdate")
+
+
+def test_profile_has_no_avatar_and_display_name_is_optional():
+    columns = Profile.__table__.c  # type: ignore[attr-defined]
+
+    assert "avatar_url" not in columns
+    assert columns.display_name.nullable is True
+    assert "avatar_url" not in ProfileUpdate.model_fields
+
+
+def test_usernames_are_unique_ignoring_case(session: Session):
+    session.add(make_profile())
+    session.commit()
+    session.add(
+        Profile(
+            id=UUID("00000000-0000-0000-0000-000000000002"),
+            username="ADA",
+            timezone="America/Toronto",
+        )
+    )
+
+    with pytest.raises(sa.exc.IntegrityError):
+        session.commit()
