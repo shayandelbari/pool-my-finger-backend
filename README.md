@@ -95,6 +95,6 @@ app/
   scraper/        # the scraper (seed list, HTTP client, page parser, check and import steps)
   llm/            # the LLM worker (job queue, quota, Gemini client)
 migrations/       # Alembic database migrations
-docs/             # model change log, UML diagram
+docs/             # model change log; contract/ (the UML as text, the API contract)
 tests/            # pytest tests (saved montreal.ca pages in tests/fixtures/)
 ```

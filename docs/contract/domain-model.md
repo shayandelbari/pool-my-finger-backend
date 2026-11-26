@@ -1,18 +1,22 @@
 # Domain model
 
-The domain model of Pool My Finger in text form, for people and AI agents working in
-this repo. It replaces `docs/uml.drawio`.
+The domain model of Pool My Finger in text form: the UML, for people and AI agents on both
+teams. It is part of the shared contract in `docs/contract/`, with `api-contract.md` (routes
+and DTOs) and, later, `openapi.json`.
 
-- **The diagram for people** is the UML in the team's Google Drive
-  (https://drive.google.com/file/d/1-tEAkCrl6W2z_ZGhADwwu5_UL4r8TuOg/view, pages "Domain model"
-  and "Class diagram"). The up-to-date copy (2026-11-23) is `claude/uml_diagram.drawio` in the
-  claude.ai project "Pool My Finger"; upload it over the Drive file as a new version. The
-  project's older `UMl_Diagram.drawio` (2026-11-09) is legacy. This file and the diagram
-  describe the same model: when one changes, update the other.
+- **This file is the only UML.** The Mermaid diagrams below show as pictures on GitHub. The
+  draw.io files (Drive, the claude.ai project, the iOS repo's `Claude outputs/`) are retired;
+  if the team wants a draw.io diagram again, keep it next to this file and redraw it from
+  this file, never the other way round.
 - **The tables** are the reference for what is built. Class names here are the UML's;
   the table each one maps to is listed with it. `docs/model-changes.md` has the reasoning
   for every table change.
-- Last updated 2026-11-23, after the user-data tables were added (see "Decisions" at the end).
+- **Decided, not built** marks a design the team agreed on whose migration isn't written
+  yet (the goal redesign of 2026-11-24).
+- Changes go through a pull request to the backend repo; the iOS repo keeps no copy and
+  reads this folder.
+- Last updated 2026-11-25 (see "Decisions" at the end). **Not reviewed yet** with the rest
+  of the contract.
 
 Status: **built** (a table exists), **planned** (Phase 1, no table yet),
 **Phase 2** (later), **derived** (computed, never stored), **value** (in memory only).
@@ -29,7 +33,7 @@ details and the rules for reading it.
 |---|---|---|---|
 | Region | `region` | built | code, name |
 | PoolType | `pool_type` | built | code (`PISI` / `PIEX`), name |
-| Pool | `pool` | built | name, sourceId, sourceUrl, address, postalCode?, latitude, longitude, access, feesNote?, externalScheduleUrl?, closureNotice?, lastVerifiedAt |
+| Pool | `pool` | built | name, sourceId, sourceUrl, streetAddress, postalCode?, latitude, longitude, phone?, access (free / paid / unknown), feesNote?, externalScheduleUrl?, closureNotice?, closureSource? (page_alert / description), lastVerifiedAt; one pool type |
 | OpeningHours | `opening_hours` | built | weekday?, opens, closes, validFrom?, validUntil?, isClosed |
 | SwimPeriod (was Schedule) | `swim_period` | built | activity, label, validFrom, validUntil?, removedAt? |
 | SwimSlot (was TimeBlock / FreeSwimSlot) | `swim_slot` | built | weekday, startTime, endTime, audience, audienceLabel, minAge?, maxAge?, isCancelled, laneCount?, source (page / llm), notice?, removedAt? |
@@ -38,7 +42,7 @@ details and the rules for reading it.
 ```mermaid
 classDiagram
   Region "1" -- "0..*" Pool : contains
-  Pool "0..*" -- "1..*" PoolType : classified as
+  Pool "0..*" -- "1" PoolType : classified as
   Pool "1" *-- "0..*" OpeningHours : owns
   Pool "1" *-- "0..*" SwimPeriod : owns timetable
   SwimPeriod "1" *-- "1..*" SwimSlot : owns
@@ -172,15 +176,16 @@ Follows the app's decisions of 2026-11-21 (Brett): the iOS `SwimSession` model a
 | SwimExercise | `swim_exercise` | built | session, set? (when inside a set), position, stroke (default mixed), distanceMeters?, durationSeconds? (one required), restAfterSeconds? (only outside a set), repeatCount (1–50) |
 | SwimSet | `swim_set` | built | session, position, rounds (1–50); items are its exercises and rests in one order |
 | SwimSetRest | `swim_set_rest` | built | set, position, seconds |
-| Goal | `goal` | built | profile, weekStart, type (frequency / distance_meters / time_mins), goalValue, valueAchieved?; one row per week |
-| CFlo | `cflo` | built | profile, weekStart, score; one per week |
+| Goal | `goal` | built; **redesign decided, not built** | profile, type (frequency / distance_meters / time_mins / no_goal), goalValue? (null only for no_goal), effectiveAt (the week it applies from), createdAt; one row per change, never updated |
+| CFlo | `cflo` | built; **redesign decided, not built** | profile, weekStart, score?, goal? (the goal in effect that week), valueAchieved? (in that goal's unit); one per week |
 | ProgressSummary | — | derived | rangeStart, rangeEnd, sessionCount, totalDistanceMeters, totalDurationSeconds |
 
 ```mermaid
 classDiagram
   Profile "1" *-- "0..*" SwimSession : logs
-  Profile "1" *-- "0..*" Goal : one per week
+  Profile "1" *-- "0..*" Goal : one per change
   Profile "1" *-- "0..*" CFlo : one per week
+  CFlo "0..*" -- "0..1" Goal : goal in effect
   SwimSession "1" *-- "0..*" SwimExercise : workout
   SwimSession "1" *-- "0..*" SwimSet : workout
   SwimSet "0..1" *-- "1..*" SwimExercise : rounds of
@@ -189,7 +194,7 @@ classDiagram
   SwimSession ..> ProgressSummary : derives
   class SwimSession {
     +workout() exercises and sets in order
-    +totalMetres() Int
+    +totalMeters() Int
     +totalSeconds() Int
   }
 ```
@@ -204,10 +209,15 @@ classDiagram
   exercise times plus counted rest; there is no typed total.
 - A planned swim with a linked log counts as logged. History and trends come from all of a
   user's logs, manual or pre-filled from Apple Health.
-- **One goal at a time, stored per week**: when a week starts the API copies the current
-  goal into that week's row; saving a new goal replaces the current week's row.
-  `valueAchieved` is set when the week ends and updated if a swim from that week changes.
-- **C.Flo** (the Home score) stores one score per week; where it's calculated is still open.
+- **Totals are computed by the backend only** (decided 2026-11-24): one function applies the
+  rules above; the API sends each swim's totals and the app never computes them.
+- **Goals are a history of changes** (decided 2026-11-24, not built): saving a goal inserts a
+  row whose `effectiveAt` is this week's start. The goal for a week is the latest row on or
+  before it (the latest `createdAt` wins within a week). "No goal right now" is a `no_goal`
+  row. Nothing is copied from week to week.
+- **C.Flo holds each week's results**: one row per user per week, with the score (null until
+  calculated; where it's calculated is still open), the goal in effect that week, and
+  `valueAchieved`, recomputed whenever a swim in that week changes.
 
 ## 6. Apple Health and leaderboards (Phase 2)
 
@@ -258,6 +268,11 @@ classDiagram
 
 ## Decisions
 
+- 2026-11-25 (Shayan): `docs/contract/` holds the shared contract (`domain-model.md`,
+  `api-contract.md`, later `openapi.json`); this file moved there and is the only UML.
+- 2026-11-24 (Shayan): goals become a history of changes with a `no_goal` type; each
+  week's result (`valueAchieved`, the goal in effect) moves to `cflo`. Swim totals are
+  computed by the backend only. Migration not written yet.
 - 2026-11-23 (Brett and the head of backend): tables for what the iOS app has built.
   Planned swims belong to the profile, with weekly repeats (series) and reminders; anyone
   in a swim can invite any number of buddies (invite per connection, group root). One
