@@ -44,9 +44,7 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["profile_id"], ["profile.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["slot_id"], ["swim_slot.id"], ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(
-            ["series_id"], ["scheduled_swim_series.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["series_id"], ["scheduled_swim_series.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["invited_from_id"], ["scheduled_swim.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["group_root_id"], ["scheduled_swim.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
