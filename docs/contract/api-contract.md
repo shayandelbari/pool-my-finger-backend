@@ -1,6 +1,6 @@
 # PMF API contract
 
-**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, Google Calendar, the Swim Times UX session). Nothing is built yet beyond what each section says. No user-data route exists yet; only `GET /health/*` and `GET /me` are built.
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Nothing is built yet beyond what each section says. No user-data route exists yet; only `GET /health/*` and `GET /me` are built.
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
 
@@ -33,7 +33,7 @@ These rules apply to every route. Rows marked **agreed** are what both repos do 
 
 ## 2. Endpoints
 
-Phase 1 needs 32 routes. Only `GET /health/*` and `GET /me` exist. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
+Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
 
 | Method and path | Auth | Request | Success | Errors | When |
 | --- | --- | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ Phase 1 needs 32 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `PUT /me/profile` | token | `ProfileCreate` | 201 `Profile` | 409 `username_taken` | sign-up (A2) |
 | `PATCH /me/profile` | token | any of `username`, `display_name`, `timezone` | 200 `Profile` | 409 `username_taken` | Username and Password |
 | `GET /usernames/{username}` | public, rate-limited | — | 200 `{"available": bool}` | 422 | sign-up (A2) |
-| `DELETE /me` | token | — | 204 | — | P7 |
+| `DELETE /me` | token | — | 204 (revokes the Google Calendar connection first) | — | P7 |
 | `GET /me/swims` | token | `?limit`, `?cursor` | 200 page of `SwimSession`, newest first | — | now |
 | `PUT /me/swims/{uuid}` | token | `SwimSession` | 201 or 200, whole workout replaced | 422, 409 `health_swim_locked` | now |
 | `DELETE /me/swims/{uuid}` | token | — | 204 | — | now |
@@ -53,7 +53,7 @@ Phase 1 needs 32 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `GET /me/planned-swims` | token | `?from`, `?to`, `?cursor` | 200 page of `ScheduledSwim` | — | now |
 | `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`; 409 `already_planned`, `id_conflict` | S5 |
 | `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date; 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
-| `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at`, `reminder_minutes_before`, `google_event_id` | 200 `ScheduledSwim` | 422 | S5, H3 |
+| `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at`, `reminder_minutes_before` | 200 `ScheduledSwim` | 422 | S5, H3 |
 | `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default) or `future` (this date and every later one in its series) | 204 | — | H3, H5 |
 | `POST /me/planned-swims/{id}/invites` | token | `{"swim_buddy_ids": [uuid]}` | 201 `[Invite]`; someone already invited to this swim gets the existing invite back | 404 `not_buddies` | H4 |
 | `GET /me/planned-swims/invites` | token | — | 200 `[Invite]` sent to the user, still `invited` | — | notices |
@@ -68,9 +68,18 @@ Phase 1 needs 32 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `POST /me/buddies/{id}/accept` · `/decline` · `/block` | token | — | 200 `SwimBuddy` (accept) or 204 | 404 `request_no_longer_available` | now |
 | `DELETE /me/buddies/{id}/block` | token | — | 204 (unblocked: the row is gone and either person can ask again) | 404 | Swim Buddies |
 | `DELETE /me/buddies/{id}` | token | — | 204 | — | now |
-| `GET /me/notifications` · `POST /me/notifications/read` | token | `{"ids": [uuid]}` | page of `Notification` · 204 | — | later (no table yet) |
+| `GET /me/notifications` · `POST /me/notifications/read` | token | `{"ids": [uuid]}` | page of `Notification`, newest first · 204 | — | calendar notices (Phase 1, 2026-11-29); other notices with their features |
+| `POST /me/calendar/connection` | token | `{"code"}`: Google's one-time server auth code | 201 `CalendarConnection`; the PMF calendar is made and the user's future planned swims are added | 422 `invalid_auth_code`, `missing_scopes` | P6 |
+| `GET /me/calendar/connection` | token | — | 200 `CalendarConnection` | 404 `calendar_not_connected` | P6, S5 |
+| `DELETE /me/calendar/connection` | token | `?remove_calendar=true\|false` (default false) | 204 | — | P6 |
+| `GET /me/calendar/busy` | token | `?from`, `?to` (timestamps, at most 12 weeks apart) | 200 `[BusyInterval]` from the user's primary calendar | 409 `calendar_not_connected`, `calendar_needs_reconnect`; 503 `calendar_unavailable` | S5 conflict warning |
+| `POST /me/calendar/sync` | token | — | 204; what it finds arrives as notifications | 409 `calendar_not_connected`, `calendar_needs_reconnect` | the app opens |
+| `POST /me/planned-swims/{id}/calendar/restore` | token | — | 200 `ScheduledSwim`: the event is written again at the swim's time | 409 `calendar_not_connected`, `calendar_needs_reconnect` | calendar notices |
+| `POST /me/planned-swims/{id}/calendar/dismiss` | token | — | 200 `ScheduledSwim`: kept without an event (only after the user deleted it; changes nothing otherwise) | — | calendar notices |
 
 **Planned swims are created with `PUT`**, like logged swims: the app makes the id, so a retry on a weak signal can't plan the same swim twice. One route per kind of resource (decided 2026-11-26): `PUT /me/planned-swims/{uuid}` creates one swim, and the uuid is that swim's id. `PUT /me/planned-series/{uuid}` creates a weekly repeat, and the uuid is the series' id; each date's swim gets an id derived from it (UUID version 5 of the series id and the date), so a retry always produces the same ids and every swim can then be read, changed or deleted at `/me/planned-swims/{id}`. A `PUT` only creates: the same body again answers 200 with the first result, and a different body on an existing id answers 409 `id_conflict`. Changes go through `PATCH`. Leaving a group or deleting "this and all future" are both `DELETE` with a scope.
+
+**Google Calendar is the backend's job** (decided 2026-11-29; the domain model's section 4 has the rules). The app connects once: it shows Google's consent screen with GoogleSignIn, gets a one-time server auth code, and sends it to `POST /me/calendar/connection`. From then on the backend writes every planned swim's event in the same request that plans, changes or cancels the swim, so the app never calls Google and the plan routes take no calendar field. `POST /me/calendar/sync` is called when the app opens; calls closer together than the limit in `limits.py` answer 204 without asking Google. Reconnecting with another Google account replaces the connection and makes a new PMF calendar.
 
 **Impossible plans are refused** (decided 2026-11-26). One swim per user per session: a unique `(profile, slot, date)` answers 409 `already_planned` with the existing swim's id (a double tap or a second device). A date the slot doesn't run on (wrong weekday, outside its period) is 422 `slot_not_on_date`; a session the City already cancelled is 422 `session_cancelled`; a start in the past is 422 `starts_in_past`. Dates and times are compared in Montréal time. These checks are the backend's safety net: **the app never offers such a plan in the first place** (its date picker shows only dates the slot runs on, not cancelled, not past, and not already planned), so a user should never see these errors.
 
@@ -221,7 +230,7 @@ ScheduledSwim   id uuid (made by the app), slot_id int, pool_id int (ro), pool_n
                 reminder_minutes_before 15|60|120?, series_id uuid? (ro),
                 swimming_with [{ swim_buddy_id uuid?, username str, display_name str? }] (ro),
                 schedule_status ScheduleStatus (ro),                                   ← new
-                google_event_id str?                                                   ← new
+                calendar_state "none"|"pending"|"synced"|"removed_by_user"|"moved_by_user" (ro) ← new
 ScheduleStatus  state "on"|"cancelled"|"removed"|"pool_closed"|"partial_closure"|"changed",
                 message str? (the City's sentence), checked_at timestamp (last_verified_at)
 PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp,                  ← new (PUT body)
@@ -232,7 +241,28 @@ Invite          id uuid, swim { pool_name, starts_at, ends_at }, from { username
                 display_name? }, status "invited"|"accepted"|"declined", created_at timestamp
 ```
 
-`schedule_status` is computed by the backend (both CLAUDE.md files say so), so the app shouldn't compute it a second time. `google_event_id` is written by whoever creates the Google event; if that is the app (open question), it sends it with `PATCH`. In `swimming_with`, a person who isn't the user's buddy has `swim_buddy_id: null` and is known only by username, which `PATCH /me/profile` can change: fine for a label, not as a key.
+`schedule_status` is computed by the backend (both CLAUDE.md files say so), so the app shouldn't compute it a second time. `calendar_state` (2026-11-29) is `none` without a calendar connection, `pending` while a Google write waits for a retry, `synced` once Google has the event, and `removed_by_user` or `moved_by_user` after a sync found the user deleted or moved it, until they answer the notice. The Google event id isn't sent: only the backend uses it. In `swimming_with`, a person who isn't the user's buddy has `swim_buddy_id: null` and is known only by username, which `PATCH /me/profile` can change: fine for a label, not as a key.
+
+### Calendar and notifications (decided 29 Nov)
+
+```text
+CalendarConnection  google_account_email str, status "active"|"needs_reconnect",
+                    connected_at timestamp, last_synced_at timestamp?
+BusyInterval        start timestamp, end timestamp
+Notification        id uuid, kind str, swim_id uuid?, on_date date?, message str,
+                    city_text str?, checked_at timestamp?, data object?,
+                    created_at timestamp, read_at timestamp?, resolved_at timestamp?
+```
+
+Calendar notice kinds (other kinds come with their features; the app ignores kinds it doesn't know):
+
+| Kind | `data` | The app offers |
+| --- | --- | --- |
+| `calendar_event_deleted` | — | "Cancel the swim too?": Cancel the swim (`DELETE /me/planned-swims/{id}`), Keep it off my calendar (`…/calendar/dismiss`), Put it back (`…/calendar/restore`) |
+| `calendar_event_moved` | `{"moved_to": {"starts_at", "ends_at"}}` | "This event was moved": Put it back (`…/calendar/restore`), Plan another swim (`DELETE /me/planned-swims/{id}`, then Plan a swim) |
+| `calendar_needs_reconnect` | — | Reconnect Google Calendar (P6) |
+
+A notice that asks a question keeps `resolved_at: null` until the user answers through one of the routes it names; the backend then sets `resolved_at` itself. `POST /me/notifications/read` only sets `read_at`. Calendar notices are written for any future swim, with no 48-hour limit.
 
 ### Goal and C.Flo (decided 24 Nov)
 
@@ -322,6 +352,11 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 | `already_buddies` · `request_already_sent` | 409 | `POST /me/buddies` (a request to someone who already asked you accepts theirs instead) |
 | `daily_limit_reached` · `asked_too_often` | 429 | `POST /me/buddies` (the second is the after-a-decline limit the app's doc leaves unnamed) |
 | `request_no_longer_available` | 404 | buddy accept, decline, block, remove, unblock |
+| `invalid_auth_code` | 422 | `POST /me/calendar/connection`: Google refused the code (expired or already used) |
+| `missing_scopes` | 422 | `POST /me/calendar/connection`: the user unticked a permission on Google's screen; `data: {"missing": [scope]}` |
+| `calendar_not_connected` | 409 (404 on `GET /me/calendar/connection`) | calendar routes, when the user has no connection |
+| `calendar_needs_reconnect` | 409 | calendar routes, after Google refused the token |
+| `calendar_unavailable` | 503 | `GET /me/calendar/busy`: Google didn't answer; the app plans without a warning |
 
 ## 4. Catalog notes for the app
 
@@ -349,7 +384,7 @@ Decided on 23 to 27 Nov: UUIDs for every user-owned row and integers for the cat
 ### Open questions
 
 - [x] `lanes` (2026-11-27): `yes` only when the page clearly says the slot is in lanes, otherwise `unknown`. It matters little: at indoor pools nearly every slot is at least half in lanes.
-- [ ] Google Calendar: does the app or the server write the events? If the app, Google tokens stay on the phone and `CalendarConnection` isn't a server table. Next to be worked on; it follows best practice.
+- [x] Google Calendar (2026-11-29): the server writes the events, from a refresh token the app hands over once as a one-time code; one dedicated PMF calendar; sync on app open and after each scraper run (section 2, and the domain model's section 4).
 - [ ] **Team UX session:** how Swim Times loads and filters schedules (always 7 days, or fewer for the list), and what pool detail shows around period changes.
 - [x] Series horizon (2026-11-27): rows up to the earlier of the period's end and 12 weeks ahead (the 12 in `limits.py`); a daily job rolls them forward and moves future rows to the new slot when the City publishes a new timetable (section 6, problem 2).
 - [x] Limit numbers (2026-11-27): set by the team in `app/core/limits.py`; changing them doesn't change the contract.
@@ -405,7 +440,7 @@ Five problems, worst first. Each has what goes wrong, a concrete case, and the f
 
 **Fix (decided 2026-11-26, with "each person owns their own swim" in section 2).** A `swim_group` table (id, slot, date); each `scheduled_swim` gets a `group_id`. Leaving or deleting changes nothing for the others, and an empty group can be cleaned up by a job. `invited_from_id` stays, for who invited whom.
 
-### 5. Planned swims can't show the City's changes or find their calendar event (fixed in the contract: both fields are in `ScheduledSwim`)
+### 5. Planned swims can't show the City's changes or find their calendar event (fixed in the contract)
 
 **What goes wrong.** `ScheduledSwimDTO` has neither the computed schedule status nor `google_event_id`, though the table has the latter.
 
@@ -413,7 +448,7 @@ Five problems, worst first. Each has what goes wrong, a concrete case, and the f
 
 **Case 2.** The user reinstalls the app. Its link between swims and Google Calendar events is gone, so cancelling a swim leaves its event in the calendar, or the app adds a duplicate.
 
-**Fix.** Add `schedule_status` (read-only, computed by the backend's status function) and `google_event_id` to the DTO, and let `PATCH` set the event id.
+**Fix.** Add `schedule_status` (read-only, computed by the backend's status function) to the DTO. Case 2 can't happen since 2026-11-29: the backend makes the event id from the swim's id and keeps it, so the app holds no link to lose. `ScheduledSwim` sends `calendar_state` instead of `google_event_id`.
 
 ## 7. Database design notes
 

@@ -18,7 +18,7 @@ and DTOs) and, later, `openapi.json`.
   integers; the migration isn't written yet.
 - Changes go through a pull request to the backend repo; the iOS repo keeps no copy and
   reads this folder.
-- Last updated 2026-11-27 (see "Decisions" at the end). **Reviewed** with the rest of the
+- Last updated 2026-11-29 (see "Decisions" at the end). **Reviewed** with the rest of the
   contract (2026-11-27); open items are under "Open (TBD)".
 
 Status: **built** (a table exists), **planned** (Phase 1, no table yet),
@@ -85,12 +85,12 @@ classDiagram
 |---|---|---|---|
 | Profile | `profile` | built | id (Supabase Auth user id; FK to `auth.users`, on delete cascade, decided 2026-11-27), username (unique ignoring case), displayName?, timezone, homeRegion? |
 | UserSchedule | `user_schedule` | built; **to be dropped** (2026-11-27) | nothing points at it since 2026-11-23 (planned swims belong to the profile) |
-| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, reminderMinutesBefore? (15 / 60 / 120), googleEventId?, series?, invitedFrom?, group? (new, replaces groupRoot); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row) |
+| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, reminderMinutesBefore? (15 / 60 / 120), googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row) |
 | ScheduledSwimSeries | `scheduled_swim_series` | built | id (UUID made by the app), profile, slot, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date) |
 | SwimGroup | `swim_group` | **decided, not built** | id (UUID made by the backend), slot, onDate; the people swimming together, each through their own ScheduledSwim |
 | SwimBuddy | `swim_buddy` | built; **changes decided, not built** | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
 | ScheduledSwimInvite (was SwimInvite) | `scheduled_swim_invite` | built | swim (the inviter's own ScheduledSwim), swimBuddy (the connection to the invitee), status (invited / accepted / declined), createdAt, respondedAt?; unique (swim, swimBuddy), new |
-| Notification | — | planned | profile, kind, swim?, onDate?, message, cityText?, checkedAt?, readAt? |
+| Notification | `notification` | planned (Phase 1: the calendar needs it, 2026-11-29) | id (UUID made by the backend), profile, kind, swim?, onDate?, message, cityText?, checkedAt?, data? (JSON, by kind; new), createdAt, readAt?, resolvedAt? (new); at most one unresolved notice per (swim, kind) |
 
 ```mermaid
 classDiagram
@@ -157,28 +157,90 @@ classDiagram
   reuses the row.
 - **Notifications are in-app only** (no push until the team has a paid Apple Developer
   account), and schedule notices are written only for swims in the next 48 hours.
+- **Calendar notices have no 48-hour limit** (2026-11-29): an event the user deleted or
+  moved, or a connection that needs reconnecting, is something the user did, so they're
+  told whatever the swim's date. A notice that asks a question stays unresolved
+  (`resolvedAt` empty) until the user answers through one of the routes it points to; the
+  backend then resolves it. Reading a notice doesn't answer it.
 
-## 4. Calendar (Phase 1)
+## 4. Calendar (Phase 1; decided 2026-11-29, not built)
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| CalendarConnection | — | planned | profile, accountEmail, calendarId, connectedAt |
-| GoogleCalendarPort | — | interface | readFreeBusy(from, to), upsertSwimEvent(swim), cancelSwimEvent(eventId) |
+| CalendarConnection | `calendar_connection` | planned | profile (primary key; FK, on delete cascade), googleAccountEmail, googleSubject (Google's `sub`), calendarId (the dedicated "Pool My Finger" calendar), refreshTokenEncrypted, grantedScopes, syncToken?, lastSyncedAt?, status (active / needs_reconnect), connectedAt, updatedAt |
+| CalendarOutbox | `calendar_outbox` | planned | id (UUID made by the backend), profile, swimId (no FK: a delete outlives the swim), eventId, action (upsert / delete), attempts, nextAttemptAt, lastError?, createdAt |
+| GoogleCalendarPort | — | interface | createCalendar(), deleteCalendar(id), upsertEvent(event), deleteEvent(id), listChanges(syncToken), freeBusy(from, to) |
+| SwimEvent | — | derived | the Google event built from a ScheduledSwim and its schedule status: id, title, start, end, location, description, `pmf_swim_id` |
 | BusyInterval | — | value | start, end |
 
 ```mermaid
 classDiagram
   Profile "1" *-- "0..1" CalendarConnection : owns
+  Profile "1" *-- "0..*" CalendarOutbox : pending writes
+  ScheduledSwim "1" -- "0..1" SwimEvent : mirrored as
   GoogleCalendarPort ..> CalendarConnection : uses credentials
-  GoogleCalendarPort ..> BusyInterval : readFreeBusy
-  GoogleCalendarPort ..> ScheduledSwim : upsertSwimEvent
+  GoogleCalendarPort ..> SwimEvent : writes
+  GoogleCalendarPort ..> BusyInterval : freeBusy
 ```
 
-- The provider is Google Calendar, connected on the phone with the Google Sign-In SDK.
-- **Conflict check:** while a swim is being planned, the app asks Google's free/busy API for
-  that window. Busy intervals that overlap show a warning; nothing is stored.
-- `add()` stores the ScheduledSwim, then `upsertSwimEvent` writes the Google event and only
-  `googleEventId` is kept. Our database is the plan; writes go app → Google.
+- **The backend owns the Google connection** (2026-11-29; replaces "connected on the
+  phone, writes go app → Google"). The app only shows Google's consent screen and sends the
+  one-time code it gets back (iOS: GoogleSignIn's `serverAuthCode`, with the backend's web
+  client ID as the server client ID; an Android or web version would do the same). The
+  backend exchanges it for a refresh token and stores it encrypted; access tokens aren't
+  stored. Why: the backend must change events after a scraper run while the app is closed,
+  and a later Android or web app then needs no calendar code of its own.
+- **One dedicated "Pool My Finger" calendar**, made when the user connects, with the scopes
+  `calendar.app.created` and `calendar.freebusy`: PMF can't read or change the user's other
+  events. Google's consent screen lets users untick a scope, so the backend checks
+  `grantedScopes` and refuses a connection without both (`missing_scopes`).
+- **Every planned swim goes into the calendar while connected** (2026-11-29): planned by
+  hand, made by a series or by the daily series job, or the copy made when an invite is
+  accepted. There's no per-swim toggle. Connecting adds the user's future planned swims.
+- **One event per ScheduledSwim**: a series' dates are separate events, with no repeat
+  rule, so one date can be cancelled or marked alone. The event id is the swim's UUID
+  without hyphens (Google event ids allow 0–9 and a–v), so a retried write can't make a
+  duplicate. `googleEventId` keeps the id in use, in case a restored event needs a new one.
+  Every event carries `extendedProperties.private.pmf_swim_id`.
+- **The event mirrors the swim and its schedule status**, built by one pure function
+  (`SwimEvent`): title "Swim · <pool name>", the swim's start and end, the pool's address as
+  the location. When the status isn't `on`, the title starts with it ("⚠️ Cancelled by the
+  City", "⚠️ No longer on the schedule", "⚠️ Pool closed", "⚠️ Partial closure", "⚠️ Hours
+  changed") and the City's sentence goes in the description. A City change never deletes
+  the event; when the City undoes it, the next write puts the plain title back. PMF sets no
+  reminders (the app has none): the event follows the PMF calendar's default reminders,
+  which the user controls in Google.
+- **When PMF writes:** in the request that plans, changes or cancels a swim (cancelling
+  deletes its event); after each scraper import, for swims whose status changed; and in the
+  daily series job, for the rows it adds or moves. A write that fails goes to
+  `calendar_outbox` and is retried. The swim is saved either way: our database is the plan.
+- **Sync, Google → PMF** (2026-11-29): the backend lists what changed in the PMF calendar
+  since `syncToken` (Google's incremental sync, which includes deleted events). It runs when
+  the app calls `POST /me/calendar/sync` on opening and after each scraper run. No push
+  channels (`events.watch`): they need a public webhook. For an event of a future swim:
+  - **deleted by the user** → `calendarState = removed_by_user` and a
+    `calendar_event_deleted` notice, "Cancel the swim too?". Answers: cancel the swim,
+    keep the swim without an event, or put the event back.
+  - **moved by the user** (its start or end differs from the swim's) →
+    `calendarState = moved_by_user` and a `calendar_event_moved` notice with the new times.
+    Answers: put it back (the event is rewritten at the swim's time) or plan another swim
+    (this swim is cancelled, which deletes the event).
+  - While a swim is `removed_by_user` or `moved_by_user`, PMF doesn't write its event or
+    send the notice again until the user answers. PMF's own writes come back in the next
+    sync too and match the swim, so they're ignored. Other edits (title, description) are
+    overwritten at the next write.
+- **Conflict check:** while a swim is being planned, the app asks `GET /me/calendar/busy`;
+  the backend asks Google's free/busy API about the user's primary calendar (PMF's own
+  calendar is left out). Overlaps show a warning; nothing is stored. If Google doesn't
+  answer, the app plans the swim without a warning.
+- **Disconnecting** revokes the token and, if the user chooses, deletes the PMF calendar;
+  deleting the account revokes it first. A token Google refuses (`invalid_grant`: revoked by
+  the user, or Google's 7-day limit while the project is in testing mode) sets
+  `status = needs_reconnect`, stops writes and sends one `calendar_needs_reconnect` notice.
+  Reconnecting with another Google account (another `googleSubject`) makes a new PMF
+  calendar: the old one can't be reached anymore.
+- **Secrets:** the Google OAuth client secret and the token encryption key are backend
+  settings (`SecretStr`); the scheduled scraper job needs them too.
 - **Open:** calendar scopes need Google's OAuth verification before a public launch
   (unverified apps are capped at 100 users).
 
@@ -270,11 +332,20 @@ classDiagram
 
 - **How C.Flo is calculated**: by the backend (2026-11-27), as a step of the weekly job or
   on request; the formula is open. Only the weekly score is stored.
-- **Google Calendar**: whether the app or the server writes events (decides whether
-  `CalendarConnection` is a server table).
-- **Notifications, CalendarConnection**: planned, no table yet.
+- **Notification, CalendarConnection, CalendarOutbox**: designed (2026-11-29), no tables
+  yet.
 
 ## Decisions
+
+- 2026-11-29 (Shayan): Google Calendar is written by the backend, not the app. The app
+  sends a one-time Google code; the backend keeps an encrypted refresh token in
+  `calendar_connection`. One dedicated PMF calendar (`calendar.app.created` and
+  `calendar.freebusy`); every planned swim is added while connected; one event per swim,
+  its id made from the swim's. City changes mark the event's title (partial closure too) and
+  never delete it. Incremental sync on app open and after each scraper run: an event the
+  user deleted asks "Cancel the swim too?", a moved one asks to put it back or plan another
+  swim. Free/busy goes through the backend. Notifications become a Phase 1 table, and
+  calendar notices have no 48-hour limit. Not built.
 
 - 2026-11-27 (Shayan): database rules: composite foreign keys so links between a user's
   rows can't cross users; CHECKs on every status and type column; `updated_at` set on
