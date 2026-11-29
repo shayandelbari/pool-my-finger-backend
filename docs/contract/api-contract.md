@@ -53,7 +53,7 @@ Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `GET /me/planned-swims` | token | `?from`, `?to`, `?cursor` | 200 page of `ScheduledSwim` | — | now |
 | `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`; 409 `already_planned`, `id_conflict` | S5 |
 | `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date; 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
-| `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at`, `reminder_minutes_before` | 200 `ScheduledSwim` | 422 | S5, H3 |
+| `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at` | 200 `ScheduledSwim` | 422 | S5, H3 |
 | `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default) or `future` (this date and every later one in its series) | 204 | — | H3, H5 |
 | `POST /me/planned-swims/{id}/invites` | token | `{"swim_buddy_ids": [uuid]}` | 201 `[Invite]`; someone already invited to this swim gets the existing invite back | 404 `not_buddies` | H4 |
 | `GET /me/planned-swims/invites` | token | — | 200 `[Invite]` sent to the user, still `invited` | — | notices |
@@ -227,16 +227,14 @@ One screen needs totals before anything is saved: Log Workout's **Totals** card,
 ```text
 ScheduledSwim   id uuid (made by the app), slot_id int, pool_id int (ro), pool_name str (ro),
                 starts_at timestamp, ends_at timestamp (inside the slot's window),
-                reminder_minutes_before 15|60|120?, series_id uuid? (ro),
+                series_id uuid? (ro),
                 swimming_with [{ swim_buddy_id uuid?, username str, display_name str? }] (ro),
                 schedule_status ScheduleStatus (ro),                                   ← new
                 calendar_state "none"|"pending"|"synced"|"removed_by_user"|"moved_by_user" (ro) ← new
 ScheduleStatus  state "on"|"cancelled"|"removed"|"pool_closed"|"partial_closure"|"changed",
                 message str? (the City's sentence), checked_at timestamp (last_verified_at)
-PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp,                  ← new (PUT body)
-                reminder_minutes_before 15|60|120?
-PlanSeries      slot_id int, first_date date, start_time time, end_time time,       ← new (PUT body)
-                reminder_minutes_before 15|60|120?
+PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp                   ← new (PUT body)
+PlanSeries      slot_id int, first_date date, start_time time, end_time time        ← new (PUT body)
 Invite          id uuid, swim { pool_name, starts_at, ends_at }, from { username,       ← new
                 display_name? }, status "invited"|"accepted"|"declined", created_at timestamp
 ```
@@ -385,6 +383,7 @@ Decided on 23 to 27 Nov: UUIDs for every user-owned row and integers for the cat
 
 - [x] `lanes` (2026-11-27): `yes` only when the page clearly says the slot is in lanes, otherwise `unknown`. It matters little: at indoor pools nearly every slot is at least half in lanes.
 - [x] Google Calendar (2026-11-29): the server writes the events, from a refresh token the app hands over once as a one-time code; one dedicated PMF calendar; sync on app open and after each scraper run (section 2, and the domain model's section 4).
+- [x] Swim reminders (2026-11-29): dropped, since the app has no push notifications. `reminder_minutes_before` is gone from `ScheduledSwim`, `PlanSwim`, `PlanSeries` and `PATCH`; the built column is dropped in a migration (not written yet).
 - [ ] **Team UX session:** how Swim Times loads and filters schedules (always 7 days, or fewer for the list), and what pool detail shows around period changes.
 - [x] Series horizon (2026-11-27): rows up to the earlier of the period's end and 12 weeks ahead (the 12 in `limits.py`); a daily job rolls them forward and moves future rows to the new slot when the City publishes a new timetable (section 6, problem 2).
 - [x] Limit numbers (2026-11-27): set by the team in `app/core/limits.py`; changing them doesn't change the contract.

@@ -85,7 +85,7 @@ classDiagram
 |---|---|---|---|
 | Profile | `profile` | built | id (Supabase Auth user id; FK to `auth.users`, on delete cascade, decided 2026-11-27), username (unique ignoring case), displayName?, timezone, homeRegion? |
 | UserSchedule | `user_schedule` | built; **to be dropped** (2026-11-27) | nothing points at it since 2026-11-23 (planned swims belong to the profile) |
-| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, reminderMinutesBefore? (15 / 60 / 120), googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row) |
+| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row); `reminderMinutesBefore` dropped (2026-11-29: no swim reminders) |
 | ScheduledSwimSeries | `scheduled_swim_series` | built | id (UUID made by the app), profile, slot, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date) |
 | SwimGroup | `swim_group` | **decided, not built** | id (UUID made by the backend), slot, onDate; the people swimming together, each through their own ScheduledSwim |
 | SwimBuddy | `swim_buddy` | built; **changes decided, not built** | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
@@ -208,7 +208,7 @@ classDiagram
   City", "⚠️ No longer on the schedule", "⚠️ Pool closed", "⚠️ Partial closure", "⚠️ Hours
   changed") and the City's sentence goes in the description. A City change never deletes
   the event; when the City undoes it, the next write puts the plain title back. PMF sets no
-  reminders (the app has none): the event follows the PMF calendar's default reminders,
+  reminders (swim reminders were dropped): the event follows the PMF calendar's default reminders,
   which the user controls in Google.
 - **When PMF writes:** in the request that plans, changes or cancels a swim (cancelling
   deletes its event); after each scraper import, for swims whose status changed; and in the
@@ -336,6 +336,11 @@ classDiagram
   yet.
 
 ## Decisions
+
+- 2026-11-29 (Shayan): swim reminders are dropped, since the app has no push notifications.
+  `reminderMinutesBefore` leaves `ScheduledSwim` and the plan bodies; the built column
+  `reminder_minutes_before` is dropped in a migration (not written yet). Users who connect
+  Google Calendar get their calendar's own reminders.
 
 - 2026-11-29 (Shayan): Google Calendar is written by the backend, not the app. The app
   sends a one-time Google code; the backend keeps an encrypted refresh token in
