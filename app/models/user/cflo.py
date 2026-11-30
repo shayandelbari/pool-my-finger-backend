@@ -9,22 +9,30 @@ class CFloBase(SQLModel):
     profile_id: UUID = Field(
         foreign_key="profile.id", sa_type=sa.Uuid(as_uuid=True), ondelete="CASCADE", index=True
     )
-    # The first day of the week the score is for.
+    # The Monday the row is for.
     week_start: date
-    score: int
+    # Null until the score is calculated. Who calculates it is still open.
+    score: int | None = None
+    # The goal in effect that week. Goal rows are not deleted, so this stays.
+    goal_id: UUID | None = Field(
+        default=None, foreign_key="goal.id", sa_type=sa.Uuid(as_uuid=True), ondelete="RESTRICT"
+    )
+    # Progress in that goal's unit. Null under no_goal or when the week has no goal.
+    value_achieved: int | None = None
 
 
 class CFlo(CFloBase, table=True):
-    """A swimmer's C.Flo score for one week (Home). A profile has none or many.
+    """One week of C.Flo for a profile: the score, the goal in effect, and progress.
 
-    The app never calculates C.Flo; where it is calculated is not decided yet.
+    The app never calculates the score. value_achieved is recomputed when a swim in
+    the week changes. A missing row is neither met nor missed.
     """
 
     __tablename__ = "cflo"
     __table_args__ = (sa.UniqueConstraint("profile_id", "week_start", name="uq_cflo_profile_week"),)
 
-    id: int | None = Field(default=None, primary_key=True, sa_type=sa.BigInteger)
+    id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
 
 
 class CFloPublic(CFloBase):
-    id: int
+    id: UUID

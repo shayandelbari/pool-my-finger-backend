@@ -25,8 +25,8 @@ class ProfileBase(SQLModel):
 class Profile(ProfileBase, table=True):
     """The person using Pool My Finger.
 
-    id is the Supabase Auth user id. There is no foreign key into auth.users:
-    that schema belongs to Supabase, and these migrations do not own it.
+    id is the Supabase Auth user id. Deleting the auth user deletes the profile.
+    The migration references auth.users; it does not create that schema.
     """
 
     __tablename__ = "profile"
@@ -34,6 +34,9 @@ class Profile(ProfileBase, table=True):
         # "Ada" and "ada" are the same username: Swim Buddies add each other by exact
         # username, typed in any case.
         sa.Index("uq_profile_username_lower", sa.text("lower(username)"), unique=True),
+        sa.ForeignKeyConstraint(
+            ["id"], ["auth.users.id"], ondelete="CASCADE", name="fk_profile_auth_user"
+        ),
     )
 
     id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
