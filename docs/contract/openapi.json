@@ -1038,6 +1038,324 @@
         }
       }
     },
+    "/v1/me/planned-swims": {
+      "get": {
+        "tags": [
+          "planned"
+        ],
+        "summary": "Get Planned",
+        "description": "The caller's planned swims, one page. `cursor` is accepted and not used yet.",
+        "operationId": "get_planned_v1_me_planned_swims_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlannedSwim_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/planned-swims/{swim_id}": {
+      "put": {
+        "tags": [
+          "planned"
+        ],
+        "summary": "Put Planned",
+        "description": "Create one swim. The same body again is 200; a different body is 409.",
+        "operationId": "put_planned_v1_me_planned_swims__swim_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanSwim"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSwim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "planned"
+        ],
+        "summary": "Patch Planned",
+        "description": "Move the swim's times, still inside its session.",
+        "operationId": "patch_planned_v1_me_planned_swims__swim_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwimPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSwim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "planned"
+        ],
+        "summary": "Delete Planned",
+        "description": "Remove one date, or that date and every later one in its series.",
+        "operationId": "delete_planned_v1_me_planned_swims__swim_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "this",
+              "title": "Scope"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/planned-series/{series_id}": {
+      "put": {
+        "tags": [
+          "planned"
+        ],
+        "summary": "Put Series",
+        "description": "Create a weekly repeat through the horizon. The same body again changes nothing.",
+        "operationId": "put_series_v1_me_planned_series__series_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "series_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Series Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanSeries"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedSwim"
+                  },
+                  "title": "Response Put Series V1 Me Planned Series  Series Id  Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/pools": {
       "get": {
         "tags": [
@@ -1381,6 +1699,18 @@
         ],
         "title": "CFloWeek"
       },
+      "CalendarState": {
+        "type": "string",
+        "enum": [
+          "none",
+          "pending",
+          "synced",
+          "removed_by_user",
+          "moved_by_user"
+        ],
+        "title": "CalendarState",
+        "description": "Whether this swim's Google event matches the swim. The City's status is computed."
+      },
       "ClosureOut": {
         "properties": {
           "notice": {
@@ -1405,6 +1735,44 @@
           "description"
         ],
         "title": "ClosureSource"
+      },
+      "Companion": {
+        "properties": {
+          "swim_buddy_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swim Buddy Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "swim_buddy_id",
+          "username",
+          "display_name"
+        ],
+        "title": "Companion"
       },
       "CurrentGoal": {
         "properties": {
@@ -1811,6 +2179,33 @@
         ],
         "title": "OpeningHoursOut"
       },
+      "Page_PlannedSwim_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedSwim"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Page[PlannedSwim]"
+      },
       "Page_SwimOut_": {
         "properties": {
           "items": {
@@ -1837,6 +2232,132 @@
           "items"
         ],
         "title": "Page[SwimOut]"
+      },
+      "PlanSeries": {
+        "properties": {
+          "slot_id": {
+            "type": "integer",
+            "title": "Slot Id"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "time",
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "first_date",
+          "start_time",
+          "end_time"
+        ],
+        "title": "PlanSeries"
+      },
+      "PlanSwim": {
+        "properties": {
+          "slot_id": {
+            "type": "integer",
+            "title": "Slot Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "PlanSwim"
+      },
+      "PlannedSwim": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "slot_id": {
+            "type": "integer",
+            "title": "Slot Id"
+          },
+          "pool_id": {
+            "type": "integer",
+            "title": "Pool Id"
+          },
+          "pool_name": {
+            "type": "string",
+            "title": "Pool Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "swimming_with": {
+            "items": {
+              "$ref": "#/components/schemas/Companion"
+            },
+            "type": "array",
+            "title": "Swimming With"
+          },
+          "schedule_status": {
+            "$ref": "#/components/schemas/ScheduleStatus"
+          },
+          "calendar_state": {
+            "$ref": "#/components/schemas/CalendarState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "slot_id",
+          "pool_id",
+          "pool_name",
+          "starts_at",
+          "ends_at",
+          "series_id",
+          "swimming_with",
+          "schedule_status",
+          "calendar_state"
+        ],
+        "title": "PlannedSwim"
       },
       "PoolDayOut": {
         "properties": {
@@ -2475,6 +2996,48 @@
         "title": "RestInSet",
         "description": "A rest inside a set. Same shape as a top-level rest."
       },
+      "ScheduleState": {
+        "type": "string",
+        "enum": [
+          "on",
+          "cancelled",
+          "removed",
+          "pool_closed",
+          "partial_closure",
+          "changed"
+        ],
+        "title": "ScheduleState"
+      },
+      "ScheduleStatus": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ScheduleState"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "message",
+          "checked_at"
+        ],
+        "title": "ScheduleStatus"
+      },
       "ScraperHealth": {
         "properties": {
           "status": {
@@ -3001,6 +3564,36 @@
           "updated_at"
         ],
         "title": "SwimOut"
+      },
+      "SwimPatch": {
+        "properties": {
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "title": "SwimPatch"
       },
       "SwimPeriodOut": {
         "properties": {

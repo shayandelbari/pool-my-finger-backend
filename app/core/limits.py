@@ -31,3 +31,6 @@ BUDDY_DECLINE_LIMIT = 3
 GOAL_VALUE_MAX = 1_000_000
 GOAL_HISTORY_WEEKS = 12
 CFLO_WEEKS = 30
+
+# A weekly series is created only this far ahead. The daily job that rolls it forward is later.
+SERIES_HORIZON_WEEKS = 12
