@@ -44,11 +44,27 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+# Indexes that exist only in migrations, because the models can't declare them (SQLite in
+# the tests has no least/greatest). Without this, autogenerate would drop them.
+# Remove `uq_swim_buddy_pair` with the fixed-order buddy pair change (decided 2026-11-27).
+MIGRATION_ONLY_INDEXES = {"uq_swim_buddy_pair"}
+
+
+def include_object(
+    obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
+) -> bool:
+    return not (type_ == "index" and name in MIGRATION_ONLY_INDEXES)
+
+
 def run_migrations_online() -> None:
     # NullPool: a migration run opens one connection and closes it when it's done.
     engine = create_engine(database_url(), poolclass=pool.NullPool)
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
 
