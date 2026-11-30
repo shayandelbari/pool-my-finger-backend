@@ -1,12 +1,12 @@
 # PMF API contract
 
-**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Nothing is built yet beyond what each section says. No user-data route exists yet; only `GET /health/*` and `GET /me` are built.
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). No user-data route exists yet. Built so far: `GET /health/*`, `GET /v1/me`, and the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`).
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
 
 - `domain-model.md`: the entities (the UML, as text).
 - `api-contract.md` (this file): the conventions, every route, and each route's request and response DTOs, with the rules a type can't express.
-- `openapi.json` (not yet): generated from the FastAPI code once the DTOs and route stubs exist; it will then be the exact reference for the shapes below.
+- `openapi.json`: generated from the FastAPI code, never hand-edited. It is the exact reference for the shapes below. A test fails when the file and the code disagree.
 
 The contract changes only through a pull request to the backend repo, reviewed by both sides. The iOS repo keeps no copy: its agents and people read this folder (in a checkout of this repo, or on GitHub).
 
@@ -28,12 +28,12 @@ These rules apply to every route. Rows marked **agreed** are what both repos do 
 | Errors | **One envelope for every error status** (decided 2026-11-27, in the spirit of RFC 9457): `{"code": "already_buddies", "detail": "You're already Swim Buddies.", "data": null, "fields": null}`. `code` drives the app's logic and **its own localized message**; `detail` is an English fallback for codes the app doesn't know yet. `data` holds machine-readable extras (e.g. `already_planned` sends the existing swim's id). FastAPI's validation errors are wrapped by one exception handler as `code: "validation_error"` with `fields: [{"path", "message"}]`. 429 sends `Retry-After`. | agreed (D6; envelope 2026-11-27) |
 | Catalog caching | `GET /pools` and `GET /pools/{id}` send an `ETag` (a version tag computed from the response, so it changes when an import changes the catalog or a new day enters the window; each URL has its own). The app sends it back as `If-None-Match`; the backend answers 304 with no body if nothing changed. | agreed (2026-11-26) |
 | Auth | `Authorization: Bearer <Supabase access token>` on every `/me` route; catalog and `/health` are public. | agreed |
-| Schemas | The backend's Pydantic models are the source of truth for every request and response shape (the workout's in `app/models/user/workout.py`). FastAPI's OpenAPI document is exported to `docs/contract/openapi.json`, and a test fails when the export no longer matches the models. This file keeps the readable examples and the rules a schema can't express, and points to `openapi.json` for exact types. The iOS app writes its `Codable` types against it (or generates them). No schema check in the database. | agreed (2026-11-26; export and test not built) |
+| Schemas | The backend's Pydantic models are the source of truth for every request and response shape (the workout's in `app/models/user/workout.py`). FastAPI's OpenAPI document is exported to `docs/contract/openapi.json`, and a test fails when the export no longer matches the models. This file keeps the readable examples and the rules a schema can't express, and points to `openapi.json` for exact types. The iOS app writes its `Codable` types against it (or generates them). No schema check in the database. | agreed (2026-11-26; export and test built for the routes that exist) |
 | Versioning | The API lives under `/v1`, and the app's `API_BASE_URL` ends in `/v1`. A released app can't be forced to update, so a breaking change later goes to `/v2` beside `/v1`. | agreed |
 
 ## 2. Endpoints
 
-Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
+Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three public catalog reads. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
 
 | Method and path | Auth | Request | Success | Errors | When |
 | --- | --- | --- | --- | --- | --- |

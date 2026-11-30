@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Supabase puts "authenticated" in the aud claim of signed-in users' tokens.
     supabase_jwt_audience: str = "authenticated"
 
+    # Montréal clock for catalog days, "today", and the leaderboard week. One zone for
+    # everyone, set here rather than read from a profile (docs/contract/api-contract.md).
+    catalog_timezone: str = "America/Toronto"
+
     @property
     def auth_configured(self) -> bool:
         return bool(self.supabase_url)

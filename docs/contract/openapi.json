@@ -1,0 +1,1487 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pool My Finger API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Simple check that the server is up.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/db": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Db",
+        "description": "Check that the API can reach the database.",
+        "operationId": "health_db_health_db_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Db Health Db Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/scraper": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Scraper",
+        "description": "Is the scraper watching exactly the seeded pools, and when did it last fetch?\n\nReturns 503 when degraded, so uptime monitors and CI can alert on the status code;\nthe body always says what's wrong in `problems`.",
+        "operationId": "health_scraper_health_scraper_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScraperHealth"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Scraper data is incomplete",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScraperHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/llm": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Llm",
+        "description": "How is the model job queue doing: what's waiting, what failed, today's quota use.\n\nReturns 503 when degraded (dead jobs, or jobs waiting for a budget with no API key).",
+        "operationId": "health_llm_health_llm_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmHealth"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Jobs are stuck or have failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmHealth"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Read Me",
+        "description": "Who the access token belongs to. Lets the app check its sign-in reaches the API.",
+        "operationId": "read_me_v1_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUser"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/pools": {
+      "get": {
+        "tags": [
+          "pools"
+        ],
+        "summary": "Read Pools",
+        "description": "Pools by name. `days` is how many dated days, from today in Montr\u00e9al, each one carries.",
+        "operationId": "read_pools_v1_pools_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 7,
+              "minimum": 0,
+              "default": 0,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PoolOut"
+                  },
+                  "title": "Response Read Pools V1 Pools Get"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Nothing changed since the If-None-Match tag."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pools/{pool_id}": {
+      "get": {
+        "tags": [
+          "pools"
+        ],
+        "summary": "Read Pool",
+        "description": "One pool, its next 7 days, and the periods that cover those days.",
+        "operationId": "read_pool_v1_pools__pool_id__get",
+        "parameters": [
+          {
+            "name": "pool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pool Id"
+            }
+          },
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolDetailOut"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Nothing changed since the If-None-Match tag."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pools/{pool_id}/slots/{slot_id}/dates": {
+      "get": {
+        "tags": [
+          "pools"
+        ],
+        "summary": "Read Slot Dates",
+        "description": "Dates this slot can be planned on.\n\nIt runs that weekday, inside its period, and the session is not cancelled,\nnot on a closed day, and has not already ended.",
+        "operationId": "read_slot_dates_v1_pools__pool_id__slots__slot_id__dates_get",
+        "parameters": [
+          {
+            "name": "pool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Pool Id"
+            }
+          },
+          {
+            "name": "slot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Slot Id"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "title": "Response Read Slot Dates V1 Pools  Pool Id  Slots  Slot Id  Dates Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Access": {
+        "type": "string",
+        "enum": [
+          "free",
+          "paid",
+          "unknown"
+        ],
+        "title": "Access"
+      },
+      "AuthUser": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_anonymous": {
+            "type": "boolean",
+            "title": "Is Anonymous",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "AuthUser",
+        "description": "The signed-in user, as stated by a verified access token."
+      },
+      "ClosureOut": {
+        "properties": {
+          "notice": {
+            "type": "string",
+            "title": "Notice"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ClosureSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notice",
+          "source"
+        ],
+        "title": "ClosureOut"
+      },
+      "ClosureSource": {
+        "type": "string",
+        "enum": [
+          "page_alert",
+          "description"
+        ],
+        "title": "ClosureSource"
+      },
+      "DayOfWeek": {
+        "type": "string",
+        "enum": [
+          "sunday",
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ],
+        "title": "DayOfWeek"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Lanes": {
+        "type": "string",
+        "enum": [
+          "yes",
+          "no",
+          "unknown"
+        ],
+        "title": "Lanes"
+      },
+      "LlmHealth": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running"
+          },
+          "dead": {
+            "type": "integer",
+            "title": "Dead"
+          },
+          "succeeded": {
+            "type": "integer",
+            "title": "Succeeded"
+          },
+          "oldest_queued_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued At"
+          },
+          "quota_today": {
+            "items": {
+              "$ref": "#/components/schemas/QuotaLine"
+            },
+            "type": "array",
+            "title": "Quota Today"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "queued",
+          "running",
+          "dead",
+          "succeeded",
+          "oldest_queued_at",
+          "quota_today",
+          "problems"
+        ],
+        "title": "LlmHealth"
+      },
+      "NoteKind": {
+        "type": "string",
+        "enum": [
+          "closure",
+          "partial_closure",
+          "lanes",
+          "access",
+          "hours",
+          "general"
+        ],
+        "title": "NoteKind"
+      },
+      "OpeningHoursOut": {
+        "properties": {
+          "weekday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DayOfWeek"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opens": {
+            "type": "string",
+            "format": "time",
+            "title": "Opens"
+          },
+          "closes": {
+            "type": "string",
+            "format": "time",
+            "title": "Closes"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "is_closed": {
+            "type": "boolean",
+            "title": "Is Closed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "opens",
+          "closes",
+          "valid_from",
+          "valid_until",
+          "is_closed"
+        ],
+        "title": "OpeningHoursOut"
+      },
+      "PoolDayOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionOut"
+            },
+            "type": "array",
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "weekday",
+          "closed",
+          "notice",
+          "sessions"
+        ],
+        "title": "PoolDayOut"
+      },
+      "PoolDetailOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "region": {
+            "$ref": "#/components/schemas/RegionOut"
+          },
+          "pool_type": {
+            "$ref": "#/components/schemas/PoolTypeOut"
+          },
+          "street_address": {
+            "type": "string",
+            "title": "Street Address"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Code"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "fees_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fees Note"
+          },
+          "external_schedule_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Schedule Url"
+          },
+          "closure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosureOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_verified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Verified At"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/PoolDayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "opening_hours": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningHoursOut"
+            },
+            "type": "array",
+            "title": "Opening Hours"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/SwimPeriodOut"
+            },
+            "type": "array",
+            "title": "Periods"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/PoolNoteOut"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "upcoming": {
+            "items": {
+              "$ref": "#/components/schemas/UpcomingOut"
+            },
+            "type": "array",
+            "title": "Upcoming"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_id",
+          "name",
+          "source_url",
+          "region",
+          "pool_type",
+          "street_address",
+          "postal_code",
+          "latitude",
+          "longitude",
+          "phone",
+          "access",
+          "fees_note",
+          "external_schedule_url",
+          "closure",
+          "last_verified_at",
+          "days",
+          "opening_hours",
+          "periods",
+          "notes",
+          "upcoming"
+        ],
+        "title": "PoolDetailOut"
+      },
+      "PoolNoteOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NoteKind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "possibly_stale": {
+            "type": "boolean",
+            "title": "Possibly Stale"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "title": "Needs Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "language",
+          "possibly_stale",
+          "needs_review"
+        ],
+        "title": "PoolNoteOut"
+      },
+      "PoolOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "region": {
+            "$ref": "#/components/schemas/RegionOut"
+          },
+          "pool_type": {
+            "$ref": "#/components/schemas/PoolTypeOut"
+          },
+          "street_address": {
+            "type": "string",
+            "title": "Street Address"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Code"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "fees_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fees Note"
+          },
+          "external_schedule_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Schedule Url"
+          },
+          "closure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClosureOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_verified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Verified At"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/PoolDayOut"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source_id",
+          "name",
+          "source_url",
+          "region",
+          "pool_type",
+          "street_address",
+          "postal_code",
+          "latitude",
+          "longitude",
+          "phone",
+          "access",
+          "fees_note",
+          "external_schedule_url",
+          "closure",
+          "last_verified_at",
+          "days"
+        ],
+        "title": "PoolOut"
+      },
+      "PoolTypeOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "PoolTypeOut"
+      },
+      "QuotaLine": {
+        "properties": {
+          "budget": {
+            "type": "string",
+            "title": "Budget"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "blocked_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "budget",
+          "model",
+          "requests",
+          "limit",
+          "blocked_until"
+        ],
+        "title": "QuotaLine"
+      },
+      "RegionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "RegionOut"
+      },
+      "ScraperHealth": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
+            "title": "Status"
+          },
+          "seeds": {
+            "type": "integer",
+            "title": "Seeds"
+          },
+          "active_targets": {
+            "type": "integer",
+            "title": "Active Targets"
+          },
+          "inactive_targets": {
+            "type": "integer",
+            "title": "Inactive Targets"
+          },
+          "in_sync": {
+            "type": "boolean",
+            "title": "In Sync"
+          },
+          "due_now": {
+            "type": "integer",
+            "title": "Due Now"
+          },
+          "never_checked": {
+            "type": "integer",
+            "title": "Never Checked"
+          },
+          "overdue": {
+            "type": "integer",
+            "title": "Overdue"
+          },
+          "failing": {
+            "type": "integer",
+            "title": "Failing"
+          },
+          "held_imports": {
+            "type": "integer",
+            "title": "Held Imports"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked At"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "seeds",
+          "active_targets",
+          "inactive_targets",
+          "in_sync",
+          "due_now",
+          "never_checked",
+          "overdue",
+          "failing",
+          "held_imports",
+          "last_checked_at",
+          "problems"
+        ],
+        "title": "ScraperHealth"
+      },
+      "SessionOut": {
+        "properties": {
+          "slot_id": {
+            "type": "integer",
+            "title": "Slot Id"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "time",
+            "title": "End Time"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/WireAudience"
+          },
+          "lanes": {
+            "$ref": "#/components/schemas/Lanes"
+          },
+          "audience_label": {
+            "type": "string",
+            "title": "Audience Label"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "max_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age"
+          },
+          "lane_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lane Count"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SessionState"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
+          },
+          "original_start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Start Time"
+          },
+          "original_end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original End Time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SlotSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "start_time",
+          "end_time",
+          "audience",
+          "lanes",
+          "audience_label",
+          "min_age",
+          "max_age",
+          "lane_count",
+          "state",
+          "notice",
+          "original_start_time",
+          "original_end_time",
+          "source"
+        ],
+        "title": "SessionOut"
+      },
+      "SessionState": {
+        "type": "string",
+        "enum": [
+          "on",
+          "cancelled",
+          "pool_closed",
+          "partial_closure",
+          "changed"
+        ],
+        "title": "SessionState"
+      },
+      "SlotSource": {
+        "type": "string",
+        "enum": [
+          "page",
+          "llm"
+        ],
+        "title": "SlotSource"
+      },
+      "SwimPeriodOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "activity": {
+            "type": "string",
+            "title": "Activity"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SwimSlotOut"
+            },
+            "type": "array",
+            "title": "Slots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "activity",
+          "label",
+          "valid_from",
+          "valid_until",
+          "slots"
+        ],
+        "title": "SwimPeriodOut"
+      },
+      "SwimSlotOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "time",
+            "title": "End Time"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/WireAudience"
+          },
+          "lanes": {
+            "$ref": "#/components/schemas/Lanes"
+          },
+          "audience_label": {
+            "type": "string",
+            "title": "Audience Label"
+          },
+          "min_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Age"
+          },
+          "max_age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age"
+          },
+          "lane_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lane Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "weekday",
+          "start_time",
+          "end_time",
+          "audience",
+          "lanes",
+          "audience_label",
+          "min_age",
+          "max_age",
+          "lane_count"
+        ],
+        "title": "SwimSlotOut"
+      },
+      "UpcomingOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SessionState"
+          },
+          "notice": {
+            "type": "string",
+            "title": "Notice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "state",
+          "notice"
+        ],
+        "title": "UpcomingOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WireAudience": {
+        "type": "string",
+        "enum": [
+          "everyone",
+          "adults",
+          "families",
+          "children",
+          "seniors",
+          "other"
+        ],
+        "title": "WireAudience",
+        "description": "Audiences on the wire. Lane swimming is `lanes`, not an audience."
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Supabase access token",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
