@@ -17,6 +17,7 @@ from app.profiles.service import (
     username_available,
 )
 from app.profiles.wire import ProfileIn, ProfileOut, ProfilePatch, UsernameAvailability
+from app.routers.calendar import KeyDep, PortDep
 
 router = APIRouter(tags=["profile"])
 
@@ -53,9 +54,9 @@ def patch_profile(body: ProfilePatch, user: CurrentUserDep, session: SessionDep)
 
 
 @router.delete("/me", status_code=204)
-def delete_me(user: CurrentUserDep, session: SessionDep) -> None:
-    """Delete the profile. 204 when it is already gone. Google revoke arrives with calendar."""
-    delete_profile(session, user)
+def delete_me(user: CurrentUserDep, session: SessionDep, port: PortDep, key: KeyDep) -> None:
+    """Delete the profile. A Google connection is revoked first."""
+    delete_profile(session, user, port=port, key=key)
     session.commit()
 
 

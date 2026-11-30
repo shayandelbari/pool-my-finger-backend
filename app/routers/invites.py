@@ -13,6 +13,7 @@ from app.invites.service import accept_invite, decline_invite, list_invites, sen
 from app.invites.wire import InviteIn, InviteOut
 from app.plans.wire import PlannedSwim
 from app.routers.buddies import _key
+from app.routers.calendar import KeyDep, PortDep
 
 router = APIRouter(tags=["invites"])
 
@@ -38,6 +39,8 @@ def post_accept(
     user: CurrentUserDep,
     session: SessionDep,
     now: Annotated[datetime, Depends(invite_now)],
+    port: PortDep,
+    token_key: KeyDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     """Accept. A session the invitee already planned joins the group instead of a copy."""
@@ -45,7 +48,7 @@ def post_accept(
         session,
         user.id,
         _key(idempotency_key),
-        lambda: accept_invite(session, user, invite_id, now=now),
+        lambda: accept_invite(session, user, invite_id, now=now, port=port, key=token_key),
     )
 
 

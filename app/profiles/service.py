@@ -59,7 +59,13 @@ def update_profile(session: Session, user: AuthUser, body: ProfilePatch) -> Prof
     return _out(profile, user.email)
 
 
-def delete_profile(session: Session, user: AuthUser) -> None:
+def delete_profile(
+    session: Session, user: AuthUser, *, port: object | None = None, key: str = ""
+) -> None:
+    if port is not None:
+        from app.calendar.service import disconnect
+
+        disconnect(session, user, remove_calendar=False, port=port, key=key)
     profile = store.get_profile(session, user.id)
     if profile is not None:
         session.delete(profile)

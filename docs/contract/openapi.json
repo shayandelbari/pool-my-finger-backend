@@ -152,7 +152,7 @@
           "profile"
         ],
         "summary": "Delete Me",
-        "description": "Delete the profile. 204 when it is already gone. Google revoke arrives with calendar.",
+        "description": "Delete the profile. A Google connection is revoked first.",
         "operationId": "delete_me_v1_me_delete",
         "responses": {
           "204": {
@@ -1366,6 +1366,299 @@
         ]
       }
     },
+    "/v1/me/calendar/connection": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Post Connection",
+        "description": "Exchange Google's one-time code and add the user's future swims.",
+        "operationId": "post_connection_v1_me_calendar_connection_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Get Connection",
+        "description": "The connection, or 404 when there isn't one.",
+        "operationId": "get_connection_v1_me_calendar_connection_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Delete Connection",
+        "description": "Revoke the token. Delete the Pool My Finger calendar only when asked.",
+        "operationId": "delete_connection_v1_me_calendar_connection_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "remove_calendar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Remove Calendar"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/calendar/busy": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Get Busy",
+        "description": "Busy times on the user's primary calendar.",
+        "operationId": "get_busy_v1_me_calendar_busy_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BusyOut"
+                  },
+                  "title": "Response Get Busy V1 Me Calendar Busy Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/calendar/sync": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Post Sync",
+        "description": "Read Google's changes. A call inside the limit does not ask Google.",
+        "operationId": "post_sync_v1_me_calendar_sync_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/planned-swims/{swim_id}/calendar/restore": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Post Restore",
+        "description": "Write the event again at the swim's time and resolve the notice.",
+        "operationId": "post_restore_v1_me_planned_swims__swim_id__calendar_restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSwim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/planned-swims/{swim_id}/calendar/dismiss": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Post Dismiss",
+        "description": "Keep a swim whose event the user deleted, and resolve that notice.",
+        "operationId": "post_dismiss_v1_me_planned_swims__swim_id__calendar_dismiss_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSwim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/planned-swims": {
       "get": {
         "tags": [
@@ -2001,6 +2294,26 @@
         ],
         "title": "BuddyView"
       },
+      "BusyOut": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "BusyOut"
+      },
       "CFloWeek": {
         "properties": {
           "week_start": {
@@ -2038,6 +2351,14 @@
         ],
         "title": "CalendarState",
         "description": "Whether this swim's Google event matches the swim. The City's status is computed."
+      },
+      "CalendarStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "needs_reconnect"
+        ],
+        "title": "CalendarStatus"
       },
       "ClosureOut": {
         "properties": {
@@ -2101,6 +2422,55 @@
           "display_name"
         ],
         "title": "Companion"
+      },
+      "ConnectIn": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ConnectIn"
+      },
+      "ConnectionOut": {
+        "properties": {
+          "google_account_email": {
+            "type": "string",
+            "title": "Google Account Email"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CalendarStatus"
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Connected At"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "google_account_email",
+          "status",
+          "connected_at",
+          "last_synced_at"
+        ],
+        "title": "ConnectionOut"
       },
       "CurrentGoal": {
         "properties": {

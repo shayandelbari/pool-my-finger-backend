@@ -51,7 +51,13 @@ def send_invites(
 
 
 def accept_invite(
-    session: Session, user: AuthUser, invite_id: UUID, *, now: datetime
+    session: Session,
+    user: AuthUser,
+    invite_id: UUID,
+    *,
+    now: datetime,
+    port: object | None = None,
+    key: str = "",
 ) -> tuple[int, PlannedSwim]:
     invite, swim = _for_invitee(session, invite_id, user.id)
     if invite.status == InviteStatus.DECLINED:
@@ -80,6 +86,9 @@ def accept_invite(
     invite.status = InviteStatus.ACCEPTED
     invite.responded_at = now
     session.flush()
+    from app.plans.service import _write_event
+
+    _write_event(session, user, existing, "upsert", port, key, now)
     return status, show_swim(session, existing, now)
 
 

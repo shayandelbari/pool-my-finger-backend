@@ -34,3 +34,8 @@ CFLO_WEEKS = 30
 
 # A weekly series is created only this far ahead. The daily job that rolls it forward is later.
 SERIES_HORIZON_WEEKS = 12
+
+# Google Calendar. A sync this soon after the last one does not ask Google again.
+CALENDAR_SYNC_MIN_SECONDS = 60
+# GET /me/calendar/busy refuses a window longer than this.
+CALENDAR_BUSY_MAX_DAYS = 84

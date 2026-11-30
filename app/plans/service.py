@@ -43,7 +43,14 @@ def list_planned(
 
 
 def plan_swim(
-    session: Session, user: AuthUser, swim_id: UUID, body: PlanSwim, *, now: datetime
+    session: Session,
+    user: AuthUser,
+    swim_id: UUID,
+    body: PlanSwim,
+    *,
+    now: datetime,
+    port: object | None = None,
+    key: str = "",
 ) -> tuple[int, PlannedSwim]:
     _require_profile(session, user)
     existing = store.get_swim(session, swim_id)
@@ -77,11 +84,19 @@ def plan_swim(
     )
     session.add(row)
     session.flush()
+    _write_event(session, user, row, "upsert", port, key, now)
     return 201, _out(session, row, now)
 
 
 def plan_series(
-    session: Session, user: AuthUser, series_id: UUID, body: PlanSeries, *, now: datetime
+    session: Session,
+    user: AuthUser,
+    series_id: UUID,
+    body: PlanSeries,
+    *,
+    now: datetime,
+    port: object | None = None,
+    key: str = "",
 ) -> tuple[int, list[PlannedSwim]]:
     _require_profile(session, user)
     existing = store.get_series(session, series_id)
@@ -141,11 +156,20 @@ def plan_series(
         session.add(row)
         rows.append(row)
     session.flush()
+    for row in rows:
+        _write_event(session, user, row, "upsert", port, key, now)
     return 201, [_out(session, row, now) for row in rows]
 
 
 def patch_swim(
-    session: Session, user: AuthUser, swim_id: UUID, body: SwimPatch, *, now: datetime
+    session: Session,
+    user: AuthUser,
+    swim_id: UUID,
+    body: SwimPatch,
+    *,
+    now: datetime,
+    port: object | None = None,
+    key: str = "",
 ) -> PlannedSwim:
     row = _owned(session, user, swim_id)
     starts_at = body.starts_at if body.starts_at is not None else row.starts_at
@@ -162,10 +186,20 @@ def patch_swim(
     row.starts_at = as_utc(starts_at)
     row.ends_at = as_utc(ends_at)
     session.flush()
+    _write_event(session, user, row, "upsert", port, key, now)
     return _out(session, row, now)
 
 
-def delete_swim(session: Session, user: AuthUser, swim_id: UUID, *, scope: str) -> None:
+def delete_swim(
+    session: Session,
+    user: AuthUser,
+    swim_id: UUID,
+    *,
+    scope: str,
+    now: datetime,
+    port: object | None = None,
+    key: str = "",
+) -> None:
     if scope == "join":
         raise APIError(
             422,
@@ -189,6 +223,7 @@ def delete_swim(session: Session, user: AuthUser, swim_id: UUID, *, scope: str) 
         series_id = row.series_id
         for item in store.series_swims(session, series_id):
             if item.on_date >= row.on_date:
+                _write_event(session, user, item, "delete", port, key, now)
                 _remove(session, item)
         earlier = [
             item for item in store.series_swims(session, series_id) if item.on_date < row.on_date
@@ -200,8 +235,19 @@ def delete_swim(session: Session, user: AuthUser, swim_id: UUID, *, scope: str) 
             session.delete(series)
         session.flush()
         return
+    _write_event(session, user, row, "delete", port, key, now)
     _remove(session, row)
     session.flush()
+
+
+def _write_event(
+    session, user, swim, action: str, port: object | None, key: str, now: datetime
+) -> None:
+    if port is None:
+        return
+    from app.calendar.service import mirror
+
+    mirror(session, user, swim, action, port=port, key=key, now=now)
 
 
 def _remove(session: Session, row: ScheduledSwim) -> None:

@@ -11,6 +11,7 @@ from app.core.db import SessionDep
 from app.core.page import Page
 from app.plans.service import delete_swim, list_planned, patch_swim, plan_series, plan_swim
 from app.plans.wire import PlannedSwim, PlanSeries, PlanSwim, SwimPatch
+from app.routers.calendar import KeyDep, PortDep
 
 router = APIRouter(tags=["planned"])
 
@@ -42,9 +43,11 @@ def put_planned(
     session: SessionDep,
     response: Response,
     now: Annotated[datetime, Depends(plan_now)],
+    port: PortDep,
+    key: KeyDep,
 ) -> PlannedSwim:
     """Create one swim. The same body again is 200; a different body is 409."""
-    status, swim = plan_swim(session, user, swim_id, body, now=now)
+    status, swim = plan_swim(session, user, swim_id, body, now=now, port=port, key=key)
     session.commit()
     response.status_code = status
     return swim
@@ -58,9 +61,11 @@ def put_series(
     session: SessionDep,
     response: Response,
     now: Annotated[datetime, Depends(plan_now)],
+    port: PortDep,
+    key: KeyDep,
 ) -> list[PlannedSwim]:
     """Create a weekly repeat through the horizon. The same body again changes nothing."""
-    status, swims = plan_series(session, user, series_id, body, now=now)
+    status, swims = plan_series(session, user, series_id, body, now=now, port=port, key=key)
     session.commit()
     response.status_code = status
     return swims
@@ -73,9 +78,11 @@ def patch_planned(
     user: CurrentUserDep,
     session: SessionDep,
     now: Annotated[datetime, Depends(plan_now)],
+    port: PortDep,
+    key: KeyDep,
 ) -> PlannedSwim:
     """Move the swim's times, still inside its session."""
-    swim = patch_swim(session, user, swim_id, body, now=now)
+    swim = patch_swim(session, user, swim_id, body, now=now, port=port, key=key)
     session.commit()
     return swim
 
@@ -85,8 +92,11 @@ def delete_planned(
     swim_id: UUID,
     user: CurrentUserDep,
     session: SessionDep,
+    port: PortDep,
+    key: KeyDep,
+    now: Annotated[datetime, Depends(plan_now)],
     scope: Annotated[str, Query()] = "this",
 ) -> None:
     """Remove one date, or that date and every later one in its series."""
-    delete_swim(session, user, swim_id, scope=scope)
+    delete_swim(session, user, swim_id, scope=scope, now=now, port=port, key=key)
     session.commit()
