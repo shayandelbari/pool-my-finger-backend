@@ -52,9 +52,10 @@ Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `POST /me/swims/totals` | token | `Workout` | 200 `WorkoutTotals`; saves nothing | 422 | Log Workout's Totals card |
 | `GET /me/planned-swims` | token | `?from`, `?to`, `?cursor` | 200 page of `ScheduledSwim` | — | now |
 | `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`; 409 `already_planned`, `id_conflict` | S5 |
-| `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date; 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
+| `PUT /me/planned-joins/{uuid}` (**proposed 2026-11-29, draft**) | token | `PlanJoinedSwim` | 201 `[ScheduledSwim]`, one per part, each with `join_id` = the uuid; 200 with the same rows when the same body is sent again | the same as above, plus 422 `parts_not_joined` | S5, a swim across back-to-back sessions |
+| `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date (one per part per date for a joined repeat, **proposed**); 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
 | `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at` | 200 `ScheduledSwim` | 422 | S5, H3 |
-| `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default) or `future` (this date and every later one in its series) | 204 | — | H3, H5 |
+| `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default), `future` (this date and every later one in its series) or `join` (every part of its joined swim, **proposed**) | 204 | — | H3, H5 |
 | `POST /me/planned-swims/{id}/invites` | token | `{"swim_buddy_ids": [uuid]}` | 201 `[Invite]`; someone already invited to this swim gets the existing invite back | 404 `not_buddies` | H4 |
 | `GET /me/planned-swims/invites` | token | — | 200 `[Invite]` sent to the user, still `invited` | — | notices |
 | `POST /me/planned-swims/invites/{id}/accept` | token | — | 201 `ScheduledSwim` (the user's own copy), or 200 with the swim they had already planned for that session, now in the group | 404 `invite_no_longer_available` | notices |
@@ -80,6 +81,16 @@ Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 **Planned swims are created with `PUT`**, like logged swims: the app makes the id, so a retry on a weak signal can't plan the same swim twice. One route per kind of resource (decided 2026-11-26): `PUT /me/planned-swims/{uuid}` creates one swim, and the uuid is that swim's id. `PUT /me/planned-series/{uuid}` creates a weekly repeat, and the uuid is the series' id; each date's swim gets an id derived from it (UUID version 5 of the series id and the date), so a retry always produces the same ids and every swim can then be read, changed or deleted at `/me/planned-swims/{id}`. A `PUT` only creates: the same body again answers 200 with the first result, and a different body on an existing id answers 409 `id_conflict`. Changes go through `PATCH`. Leaving a group or deleting "this and all future" are both `DELETE` with a scope.
 
 **Google Calendar is the backend's job** (decided 2026-11-29; the domain model's section 4 has the rules). The app connects once: it shows Google's consent screen with GoogleSignIn, gets a one-time server auth code, and sends it to `POST /me/calendar/connection`. From then on the backend writes every planned swim's event in the same request that plans, changes or cancels the swim, so the app never calls Google and the plan routes take no calendar field. `POST /me/calendar/sync` is called when the app opens; calls closer together than the limit in `limits.py` answer 204 without asking Google. Reconnecting with another Google account replaces the connection and makes a new PMF calendar.
+
+**Swims across back-to-back sessions** (**proposed 2026-11-29 by Brett, draft, not reviewed**; the domain model's section 3 has the rules). Some pools list a short gap between sessions (to set up lanes or change age groups) but stay open, so a swimmer may want 1:30–2:30 across Adults-Only 1:00–1:55 and All-Ages 2:10–3:00. Sessions at one pool on one date **join** when the next starts no more than 15 minutes after one ends (`MAX_JOIN_GAP_MINUTES` in `limits.py`). Such a swim is saved as one row per session, each inside its own slot, sharing a `join_id`:
+- `PUT /me/planned-joins/{uuid}` takes `PlanJoinedSwim` (two or more parts, ordered, same pool and Montréal date, each inside its slot, each gap 0–15 minutes; otherwise 422 `parts_not_joined`). Every part is checked like a single plan (`already_planned`, `slot_not_on_date` …), all in one transaction: all parts are created or none. The uuid becomes the rows' `join_id`; each row's id is derived from it (UUID version 5 of the join id and the slot id), so a retry makes the same ids.
+- `PlanSeries` may carry `parts` for a joined weekly repeat. On each date, the parts whose session runs are created with a `join_id` for that date (UUID version 5 of the series id and the date). **A date where one session doesn't run keeps the parts that do** (decided 2026-11-29 by Brett): it gets fewer rows, and the user gets a `joined_swim_shortened` notice for that date. When the City later cancels or removes one part's session, the same notice is written.
+- **Editing replaces.** `PlanSwim` and `PlanJoinedSwim` take an optional `replaces_swim_id`: the backend deletes that swim, and every part of its joined swim, in the same transaction before checking the new plan, so the sessions they share are free. Without it, extending a joined swim into a session it already holds would answer `already_planned`. A swim that isn't the user's answers 404, as usual.
+- `DELETE ?scope=join` cancels every part. A `PATCH` changes one part's times inside its slot and keeps the join.
+- **Calendar:** the parts share one event, from the first part's start to the last part's end (domain model, section 4).
+- **Invites cover the whole joined swim** (decided 2026-11-29 by Brett). `POST /me/planned-swims/{id}/invites` with the id of any part invites each buddy to the entire swim: one `Invite` per buddy, whose `swim` shows the first part's start and the last part's end. Accepting gives the invitee their own copy of every part, sharing a new `join_id` of theirs, each part in the swim group of its session; declining answers every part. A part whose session the invitee had already planned joins that swim instead of making a copy (the usual convergence rule). A part whose session no longer runs is skipped, like a shortened repeat week, and the invitee gets `joined_swim_shortened`. How the invite is stored (one row on the first part carrying the join, or one row per part shown as one) is the backend's call.
+- **Decided 2026-11-29 (Brett):** the gap is 15 minutes (one constant, `MAX_JOIN_GAP_MINUTES`). A `joined_swim_shortened` notice for a later City change follows the 48-hour rule of other schedule notices; swims further out show the part's status badge only.
+- Open for review: whether a joined repeat should also be offered for the series job's new rows.
 
 **Impossible plans are refused** (decided 2026-11-26). One swim per user per session: a unique `(profile, slot, date)` answers 409 `already_planned` with the existing swim's id (a double tap or a second device). A date the slot doesn't run on (wrong weekday, outside its period) is 422 `slot_not_on_date`; a session the City already cancelled is 422 `session_cancelled`; a start in the past is 422 `starts_in_past`. Dates and times are compared in Montréal time. These checks are the backend's safety net: **the app never offers such a plan in the first place** (its date picker shows only dates the slot runs on, not cancelled, not past, and not already planned), so a user should never see these errors.
 
@@ -231,12 +242,20 @@ ScheduledSwim   id uuid (made by the app), slot_id int, pool_id int (ro), pool_n
                 swimming_with [{ swim_buddy_id uuid?, username str, display_name str? }] (ro),
                 schedule_status ScheduleStatus (ro),                                   ← new
                 calendar_state "none"|"pending"|"synced"|"removed_by_user"|"moved_by_user" (ro) ← new
+                join_id uuid? (ro; proposed: shared by the parts of a swim across sessions)
 ScheduleStatus  state "on"|"cancelled"|"removed"|"pool_closed"|"partial_closure"|"changed",
                 message str? (the City's sentence), checked_at timestamp (last_verified_at)
-PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp                   ← new (PUT body)
-PlanSeries      slot_id int, first_date date, start_time time, end_time time        ← new (PUT body)
+PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp,                  ← new (PUT body)
+                replaces_swim_id uuid? (proposed: the swim this one replaces when editing)
+PlanJoinedSwim  parts [{ slot_id int, starts_at timestamp, ends_at timestamp }] (2+),   ← proposed
+                replaces_swim_id uuid?
+PlanSeries      slot_id int, first_date date, start_time time, end_time time,       ← new (PUT body)
+                parts [{ slot_id int, start_time time, end_time time }]? (proposed: a joined
+                repeat; the fields above then repeat the first part)
 Invite          id uuid, swim { pool_name, starts_at, ends_at }, from { username,       ← new
                 display_name? }, status "invited"|"accepted"|"declined", created_at timestamp
+                (proposed: for a joined swim, swim spans the first part's start to the last
+                part's end, and swim.join_id uuid? is set; one invite covers every part)
 ```
 
 `schedule_status` is computed by the backend (both CLAUDE.md files say so), so the app shouldn't compute it a second time. `calendar_state` (2026-11-29) is `none` without a calendar connection, `pending` while a Google write waits for a retry, `synced` once Google has the event, and `removed_by_user` or `moved_by_user` after a sync found the user deleted or moved it, until they answer the notice. The Google event id isn't sent: only the backend uses it. In `swimming_with`, a person who isn't the user's buddy has `swim_buddy_id: null` and is known only by username, which `PATCH /me/profile` can change: fine for a label, not as a key.
@@ -259,6 +278,12 @@ Calendar notice kinds (other kinds come with their features; the app ignores kin
 | `calendar_event_deleted` | — | "Cancel the swim too?": Cancel the swim (`DELETE /me/planned-swims/{id}`), Keep it off my calendar (`…/calendar/dismiss`), Put it back (`…/calendar/restore`) |
 | `calendar_event_moved` | `{"moved_to": {"starts_at", "ends_at"}}` | "This event was moved": Put it back (`…/calendar/restore`), Plan another swim (`DELETE /me/planned-swims/{id}`, then Plan a swim) |
 | `calendar_needs_reconnect` | — | Reconnect Google Calendar (P6) |
+
+Joined swim notice kind (**proposed 2026-11-29, draft**):
+
+| Kind | `data` | The app offers |
+| --- | --- | --- |
+| `joined_swim_shortened` | `{"join_id", "running": {"starts_at", "ends_at"}, "dropped": [{"slot_id", "starts_at", "ends_at"}]}` | "Your swim on Dec 15 is shorter: the 2:10 pm session doesn't run." Read only; no answer needed. Written when a joined repeat is created with a date missing a session, or an accepted invite skips a part; and when the City cancels or removes one part's session later, for swims in the next 48 hours like other schedule notices (decided 2026-11-29) |
 
 A notice that asks a question keeps `resolved_at: null` until the user answers through one of the routes it names; the backend then sets `resolved_at` itself. `POST /me/notifications/read` only sets `read_at`. Calendar notices are written for any future swim, with no 48-hour limit.
 
@@ -345,6 +370,7 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 | `id_conflict` | 409 | any create-only `PUT`: the id exists with a different body |
 | `not_buddies` | 404 | `POST /me/planned-swims/{id}/invites` |
 | `invite_no_longer_available` | 404 | invite accept or decline |
+| `parts_not_joined` | 422 | `PUT /me/planned-joins/{uuid}` (proposed): fewer than two parts, more than one pool or date, a part outside its slot, or a gap over 15 minutes |
 | `user_not_found` | 404 | `POST /me/buddies` |
 | `cannot_add_yourself` | 422 | `POST /me/buddies` |
 | `already_buddies` · `request_already_sent` | 409 | `POST /me/buddies` (a request to someone who already asked you accepts theirs instead) |

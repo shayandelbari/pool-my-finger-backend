@@ -85,7 +85,7 @@ classDiagram
 |---|---|---|---|
 | Profile | `profile` | built | id (Supabase Auth user id; FK to `auth.users`, on delete cascade, decided 2026-11-27), username (unique ignoring case), displayName?, timezone, homeRegion? |
 | UserSchedule | `user_schedule` | built; **to be dropped** (2026-11-27) | nothing points at it since 2026-11-23 (planned swims belong to the profile) |
-| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row); `reminderMinutesBefore` dropped (2026-11-29: no swim reminders) |
+| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot), joinId? (**proposed 2026-11-29, draft**: shared by the parts of a swim across back-to-back sessions); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row); `reminderMinutesBefore` dropped (2026-11-29: no swim reminders) |
 | ScheduledSwimSeries | `scheduled_swim_series` | built | id (UUID made by the app), profile, slot, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date) |
 | SwimGroup | `swim_group` | **decided, not built** | id (UUID made by the backend), slot, onDate; the people swimming together, each through their own ScheduledSwim |
 | SwimBuddy | `swim_buddy` | built; **changes decided, not built** | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
@@ -136,6 +136,20 @@ classDiagram
 - **One swim per user per session** (2026-11-26): unique (profile, slot, onDate). The
   backend refuses plans that can't happen (wrong day, cancelled, past); the app never
   offers them.
+- **A swim can run across back-to-back sessions** (**proposed 2026-11-29, draft, not
+  reviewed**). Sessions at one pool on one date join up when the next starts no more than
+  15 minutes after one ends (pools list a short gap to set up lanes or change age groups,
+  but stay open). Such a swim is one ScheduledSwim per session, each inside its own slot,
+  sharing a `joinId`; the per-session rules (one swim per user per session, a status per
+  session) are unchanged. The app shows the parts as one swim. Changing or cancelling it
+  acts on every part (`replaces_swim_id`, `scope=join`). A weekly repeat across sessions
+  keeps, on a date where one session doesn't run, the parts that do, and the user gets a
+  `joined_swim_shortened` notice; a session the City cancels later does the same, for swims
+  in the next 48 hours like other schedule notices (decided 2026-11-29; 15 minutes confirmed
+  the same day). Each
+  person's join is their own. **An invite to a joined swim covers every part** (decided
+  2026-11-29): accepting gives the invitee their own copy of each part (their own
+  `joinId`), each in its session's SwimGroup; declining answers every part.
 - **SwimBuddy is the two-person connection**, added by exact username and accepted by the
   other person, with a daily request limit. It matches the iOS app's `SwimBuddy`.
 - **Planned swims belong to the profile** (2026-11-23). A weekly repeat is a
@@ -198,7 +212,10 @@ classDiagram
   hand, made by a series or by the daily series job, or the copy made when an invite is
   accepted. There's no per-swim toggle. Connecting adds the user's future planned swims.
 - **One event per ScheduledSwim**: a series' dates are separate events, with no repeat
-  rule, so one date can be cancelled or marked alone. The event id is the swim's UUID
+  rule, so one date can be cancelled or marked alone. **Proposed 2026-11-29 (draft):** the
+  parts of a joined swim share one event, from the first part's start to the last part's
+  end, with its id made from the `joinId`; the event's title is marked when any part's
+  status isn't `on`, and its times shrink to the parts still running. The event id is the swim's UUID
   without hyphens (Google event ids allow 0–9 and a–v), so a retried write can't make a
   duplicate. `googleEventId` keeps the id in use, in case a restored event needs a new one.
   Every event carries `extendedProperties.private.pmf_swim_id`.
@@ -337,6 +354,14 @@ classDiagram
 
 ## Decisions
 
+- 2026-11-29 (Brett, **proposed, draft, not reviewed**): a swim can run across back-to-back
+  sessions at one pool, joined when the next starts within 15 minutes of one ending. One
+  ScheduledSwim per session with a shared `joinId`; one calendar event per joined swim; a
+  date where one session doesn't run keeps the others and sends `joined_swim_shortened`.
+  Inviting a buddy to a joined swim invites them to the whole swim (every part).
+  New routes and fields in `api-contract.md` (`PUT /me/planned-joins/{uuid}`, `parts` on a
+  series, `replaces_swim_id`, `scope=join`). Needs a migration when accepted (`join_id` on
+  `scheduled_swim`).
 - 2026-11-29 (Shayan): swim reminders are dropped, since the app has no push notifications.
   `reminderMinutesBefore` leaves `ScheduledSwim` and the plan bodies; the built column
   `reminder_minutes_before` is dropped in a migration (not written yet). Users who connect
