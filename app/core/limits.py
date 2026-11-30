@@ -23,6 +23,10 @@ WORKOUT_ROUNDS_MAX = 50
 WORKOUT_ITEMS_MAX = 100
 WORKOUT_SET_ITEMS_MAX = 30
 
+# Swim Buddy requests. The daily count uses requested_by and requested_at.
+BUDDY_REQUESTS_PER_DAY = 20
+BUDDY_DECLINE_LIMIT = 3
+
 # A goal value above this is refused. The database only requires a value above 0.
 GOAL_VALUE_MAX = 1_000_000
 GOAL_HISTORY_WEEKS = 12

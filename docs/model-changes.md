@@ -10,6 +10,19 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-30: idempotency keys for retried POSTs
+
+Component: `db` · migration `c0a1user0014`.
+
+### `idempotency_key` created (`c0a1user0014`)
+
+**What:** one row per profile and `Idempotency-Key`: the status and JSON body of the first
+answer. RLS on, no policies. **Why:** a retried buddy request, invite, or accept must
+return the first answer instead of creating another row. **Effect:** new table. The key
+is not a domain entity and is not in the domain model.
+
+---
+
 ## 2026-11-30: user-owned tables match the agreed contract
 
 Component: `db`. Nineteen migrations, chained from `5dfdaecf02ef` (head after them:

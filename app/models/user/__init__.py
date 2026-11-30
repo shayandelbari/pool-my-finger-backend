@@ -9,6 +9,7 @@ from app.models.user.calendar_connection import CalendarConnection, CalendarStat
 from app.models.user.calendar_outbox import CalendarAction, CalendarOutbox
 from app.models.user.cflo import CFlo, CFloPublic
 from app.models.user.goal import Goal, GoalPublic, GoalType
+from app.models.user.idempotency import IdempotencyKey
 from app.models.user.notification import Notification
 from app.models.user.profile import Profile, ProfileCreate, ProfilePublic, ProfileUpdate
 from app.models.user.scheduled_swim import CalendarState, ScheduledSwim, ScheduledSwimPublic
@@ -34,6 +35,7 @@ __all__ = [
     "Goal",
     "GoalPublic",
     "GoalType",
+    "IdempotencyKey",
     "InviteStatus",
     "Notification",
     "Profile",
