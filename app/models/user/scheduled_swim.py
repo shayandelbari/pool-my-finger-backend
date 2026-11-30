@@ -55,7 +55,7 @@ class ScheduledSwim(ScheduledSwimBase, table=True):
             ["profile_id", "series_id"],
             ["scheduled_swim_series.profile_id", "scheduled_swim_series.id"],
             name="fk_scheduled_swim_series_same_user",
-            ondelete="RESTRICT",
+            # NO ACTION, not RESTRICT, so deleting a profile can cascade to both tables.
         ),
         sa.Index("ix_scheduled_swim_profile_starts", "profile_id", "starts_at"),
     )

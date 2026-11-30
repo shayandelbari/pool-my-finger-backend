@@ -354,6 +354,11 @@ classDiagram
 
 ## Decisions
 
+- 2026-11-30 (review of the built tables): a session can have any number of swim groups;
+  foreign keys between two tables that both cascade from `profile` use `NO ACTION`, so
+  deleting an account can't fail on the order of the cascade; every enum column has a
+  CHECK. Migrations `c0a1user0015` to `c0a1user0017`.
+
 - 2026-11-30: the user-owned tables match the agreed columns. Migrations `c0a1user0001`
   through `c0a1user0013`. Joined swims (`joinId`) stay a draft and are not in the tables.
   The C.Flo formula is still open; `score` is nullable and nothing computes it.

@@ -1,7 +1,7 @@
 """Invites, and withdrawing one when a Swim Buddy connection ends."""
 
-from datetime import date
-from uuid import UUID
+from datetime import date, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,14 +9,16 @@ from sqlmodel import Session, func, select
 
 from app.core.auth import get_token_verifier
 from app.core.db import get_session
+from app.invites.service import _group
 from app.main import app
 from app.models.user.profile import Profile
+from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import ScheduledSwimInvite
 from app.routers.invites import invite_now
 from app.routers.plans import plan_now
 from tests.jwt_helpers import USER_ID, FakeKeySource, make_token, make_verifier, new_private_key
 from tests.models.test_user_models import add_auth_user
-from tests.test_plans import BEN_ID, NOW, OTHER_ID, SWIM_ID, _body, _slot
+from tests.test_plans import BEN_ID, NOW, OTHER_ID, SWIM_ID, _body, _slot, _slot_id
 
 client = TestClient(app)
 private_key = new_private_key()
@@ -176,3 +178,25 @@ def test_a_retried_accept_does_not_create_a_second_swim(signed_in: Session):
     assert first.status_code == 201
     assert second.status_code == 201
     assert second.json()["id"] == first.json()["id"]
+
+
+def test_two_inviters_at_one_session_get_separate_groups(signed_in: Session):
+    # People who don't know each other can swim in the same session: groups follow the
+    # inviter's own swim, never the session.
+    start = datetime(2026, 11, 30, 17, tzinfo=NOW.tzinfo)
+    swims = [
+        ScheduledSwim(
+            id=uuid4(),
+            profile_id=owner,
+            slot_id=_slot_id(signed_in),
+            on_date=date(2026, 11, 30),
+            starts_at=start,
+            ends_at=start + timedelta(hours=1),
+        )
+        for owner in (USER_ID, BEN_ID)
+    ]
+    first, second = (_group(signed_in, swim) for swim in swims)
+    swims[0].group_id = first.id
+
+    assert first.id != second.id
+    assert _group(signed_in, swims[0]).id == first.id

@@ -46,6 +46,14 @@ def foreign_key(model: type, column: str, target: str | None = None) -> sa.Forei
     return next(key for key in keys if key.target_fullname == target)
 
 
+def composite_key(model: type, name: str) -> sa.ForeignKeyConstraint:
+    return next(
+        c
+        for c in model.__table__.constraints  # type: ignore[attr-defined]
+        if isinstance(c, sa.ForeignKeyConstraint) and c.name == name
+    )
+
+
 def constraint_names(model: type) -> set[str]:
     return {c.name for c in model.__table__.constraints if c.name}  # type: ignore[attr-defined]
 
@@ -89,11 +97,16 @@ def test_planned_swims_point_at_a_slot_that_cannot_be_deleted_under_them():
         assert foreign_key(model, "slot_id").ondelete == "RESTRICT"
     assert foreign_key(ScheduledSwim, "profile_id", "profile.id").ondelete == "CASCADE"
     assert "uq_scheduled_swim_profile_slot_date" in constraint_names(ScheduledSwim)
-    assert "uq_swim_group_slot_date" in constraint_names(SwimGroup)
+
+
+def test_a_session_can_have_any_number_of_groups():
+    # Two groups of people who don't know each other can swim in the same session.
+    assert "uq_swim_group_slot_date" not in constraint_names(SwimGroup)
 
 
 def test_a_series_belongs_to_the_same_user_as_its_swims():
     assert "fk_scheduled_swim_series_same_user" in constraint_names(ScheduledSwim)
+    assert composite_key(ScheduledSwim, "fk_scheduled_swim_series_same_user").ondelete is None
     assert "uq_scheduled_swim_series_profile" in constraint_names(ScheduledSwimSeries)
     assert foreign_key(ScheduledSwim, "invited_from_id").ondelete == "SET NULL"
     assert foreign_key(ScheduledSwim, "group_id").target_fullname == "swim_group.id"
@@ -138,6 +151,8 @@ def test_logged_swim_keeps_totals_and_an_empty_workout():
     assert swim.workout == {"version": 1, "items": []}
     assert foreign_key(SwimSession, "pool_id").ondelete == "RESTRICT"
     assert "fk_swim_session_scheduled_swim_same_user" in constraint_names(SwimSession)
+    # NO ACTION (None), not RESTRICT, so deleting a profile can cascade to both tables.
+    assert composite_key(SwimSession, "fk_swim_session_scheduled_swim_same_user").ondelete is None
     assert "uq_swim_session_scheduled_swim" in constraint_names(SwimSession)
 
 
@@ -196,4 +211,45 @@ def test_one_cflo_row_per_profile_per_week(session: Session):
 def test_goals_and_scores_go_with_their_profile():
     assert foreign_key(Goal, "profile_id").ondelete == "CASCADE"
     assert foreign_key(CFlo, "profile_id").ondelete == "CASCADE"
-    assert foreign_key(CFlo, "goal_id").ondelete == "RESTRICT"
+    assert foreign_key(CFlo, "goal_id").ondelete is None
+
+
+def test_deleting_a_profile_deletes_its_goals_and_scores(session: Session):
+    # Both tables cascade from profile and cflo points at goal. With RESTRICT on that
+    # key, the delete could fail depending on which row went first.
+    add_profiles(session)
+    goal_id = uuid4()
+    session.add(
+        Goal(id=goal_id, profile_id=ADA, type=GoalType.FREQUENCY, goal_value=3, effective_at=MONDAY)
+    )
+    session.commit()
+    session.add(CFlo(id=uuid4(), profile_id=ADA, week_start=MONDAY, goal_id=goal_id))
+    session.commit()
+
+    session.execute(sa.text("DELETE FROM profile WHERE id = :id"), {"id": ADA.hex})
+    session.commit()
+
+    assert session.execute(sa.text("SELECT count(*) FROM goal")).scalar_one() == 0
+    assert session.execute(sa.text("SELECT count(*) FROM cflo")).scalar_one() == 0
+
+
+def test_the_database_refuses_an_unknown_enum_value(session: Session):
+    # Python validates enums, but a script or a hand-written fix skips Python.
+    add_profiles(session)
+    insert = sa.text(
+        "INSERT INTO goal (id, profile_id, type, goal_value, effective_at, created_at)"
+        " VALUES (:id, :profile, :type, 3, '2026-11-23', '2026-11-23 00:00:00')"
+    )
+
+    with pytest.raises(sa.exc.IntegrityError):
+        session.execute(insert, {"id": uuid4().hex, "profile": ADA.hex, "type": "weekly"})
+
+
+def test_every_enum_column_has_a_named_check():
+    for model, name in (
+        (Goal, "ck_goal_type"),
+        (SwimBuddy, "ck_buddy_status"),
+        (ScheduledSwimInvite, "ck_invite_status"),
+        (ScheduledSwim, "ck_calendar_state"),
+    ):
+        assert name in constraint_names(model)

@@ -7,7 +7,6 @@ from sqlmodel import Session, select
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import InviteStatus, ScheduledSwimInvite
 from app.models.user.swim_buddy import SwimBuddy
-from app.models.user.swim_group import SwimGroup
 
 
 def get_invite(session: Session, invite_id: UUID) -> ScheduledSwimInvite | None:
@@ -55,10 +54,4 @@ def swim_on(session: Session, profile_id: UUID, slot_id: int, on_date) -> Schedu
             ScheduledSwim.slot_id == slot_id,
             ScheduledSwim.on_date == on_date,
         )
-    ).first()
-
-
-def group_for(session: Session, slot_id: int, on_date) -> SwimGroup | None:
-    return session.exec(
-        select(SwimGroup).where(SwimGroup.slot_id == slot_id, SwimGroup.on_date == on_date)
     ).first()

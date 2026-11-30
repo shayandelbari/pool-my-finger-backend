@@ -9,11 +9,11 @@ class SwimGroup(SQLModel, table=True):
     """The people swimming together in one session. Nobody's swim holds the group.
 
     The id is a UUID the backend creates. Each person's planned swim points here.
-    A group lasts while at least two of those swims still point at it.
+    A group lasts while at least two of those swims still point at it. A session can
+    have any number of groups: people who don't know each other never share one.
     """
 
     __tablename__ = "swim_group"
-    __table_args__ = (sa.UniqueConstraint("slot_id", "on_date", name="uq_swim_group_slot_date"),)
 
     id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
     slot_id: int = Field(

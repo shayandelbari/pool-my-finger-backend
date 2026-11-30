@@ -10,6 +10,46 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-30: review fixes to the user-owned tables
+
+Component: `db` · Migrations: `c0a1user0015`, `c0a1user0016`, `c0a1user0017` (one change
+each, so each can be reversed alone).
+
+### `swim_group`: any number of groups per session (`c0a1user0015`)
+
+**What:** the unique `(slot_id, on_date)` is dropped. **Why:** it allowed one group per
+session in the whole app, so two groups of people who don't know each other, planning the
+same session, would have had to share one, and each would see the others under "swimming
+with". The contract gives a group a slot and a date, not uniqueness. **Effect:** none on
+existing rows; the downgrade fails if a session already has two groups.
+
+### Three foreign keys: `NO ACTION` instead of `RESTRICT` (`c0a1user0016`)
+
+**What:** `fk_swim_session_scheduled_swim_same_user`, `fk_scheduled_swim_series_same_user`
+and `cflo_goal_id_fkey` lose `ON DELETE RESTRICT` and take the default, `NO ACTION`.
+**Why:** each joins two tables that both cascade from `profile`. `RESTRICT` is checked at
+once, so deleting a profile (P7) failed whenever Postgres removed the referenced row
+(the planned swim, the series, the goal) before the row pointing at it. `NO ACTION` is
+checked at the end of the statement: the cascade goes through, and a direct delete of a
+referenced row is still refused, so the API still clears a log's link before deleting a
+planned swim. **Effect:** no data changes.
+
+### CHECKs on every enum column (`c0a1user0017`)
+
+**What:** `string_enum` now creates a CHECK named after its enum (`ck_buddy_status`,
+`ck_goal_type`, ...) listing the allowed values, and the migration adds them to the 14
+existing enum columns: `llm_job.status`, `calendar_connection.status`,
+`calendar_outbox.action`, `scheduled_swim_invite.status`, `scheduled_swim.calendar_state`,
+`swim_buddy.status`, `goal.type`, `swim_slot.weekday` / `audience` / `source`,
+`opening_hours.weekday`, `pool_note.kind`, `pool.access`, `pool.closure_source`.
+**Why:** decided 2026-11-27 (contract section 7, row 3). Python validated these columns
+but the database didn't, so a script or a hand-written fix could store a value the API
+then fails to read. `notification.kind` stays free text on purpose. **Effect:** the
+migration fails if an existing row already holds a value outside its enum (none should:
+every row was written through the enums). Adding an enum value now needs a migration
+that replaces that column's CHECK; renaming or removing one was already ruled out by the
+contract. Alembic's autogenerate doesn't compare CHECKs, so write that migration by hand.
+
 ## 2026-11-30: idempotency keys for retried POSTs
 
 Component: `db` · migration `c0a1user0014`.

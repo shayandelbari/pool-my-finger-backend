@@ -13,10 +13,9 @@ class CFloBase(SQLModel):
     week_start: date
     # Null until the score is calculated. Who calculates it is still open.
     score: int | None = None
-    # The goal in effect that week. Goal rows are not deleted, so this stays.
-    goal_id: UUID | None = Field(
-        default=None, foreign_key="goal.id", sa_type=sa.Uuid(as_uuid=True), ondelete="RESTRICT"
-    )
+    # The goal in effect that week. Goal rows are not deleted, so this stays. NO ACTION
+    # (the default), not RESTRICT, so deleting a profile can cascade to goals and C.Flo.
+    goal_id: UUID | None = Field(default=None, foreign_key="goal.id", sa_type=sa.Uuid(as_uuid=True))
     # Progress in that goal's unit. Null under no_goal or when the week has no goal.
     value_achieved: int | None = None
 

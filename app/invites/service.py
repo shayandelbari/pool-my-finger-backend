@@ -139,9 +139,12 @@ def _invitee(buddy: SwimBuddy, swim: ScheduledSwim) -> UUID | None:
 
 
 def _group(session: Session, swim: ScheduledSwim) -> SwimGroup:
-    found = store.group_for(session, swim.slot_id, swim.on_date)
-    if found is not None:
-        return found
+    # The inviter's own group, never "the" group of that session: people who don't
+    # know each other can swim in the same session in separate groups.
+    if swim.group_id is not None:
+        found = session.get(SwimGroup, swim.group_id)
+        if found is not None:
+            return found
     group = SwimGroup(id=uuid4(), slot_id=swim.slot_id, on_date=swim.on_date)
     session.add(group)
     session.flush()

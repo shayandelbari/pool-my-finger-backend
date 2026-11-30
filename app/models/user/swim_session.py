@@ -57,13 +57,15 @@ class SwimSession(SwimSessionBase, table=True):
         sa.CheckConstraint("total_seconds >= 0", name="ck_swim_session_seconds"),
         sa.UniqueConstraint("profile_id", "id", name="uq_swim_session_profile"),
         # A log can complete only the owner's planned swim. Null scheduled_swim_id is
-        # allowed (the foreign key is not checked when a column is null).
+        # allowed (the foreign key is not checked when a column is null). NO ACTION, not
+        # RESTRICT: deleting a profile cascades to both tables in one statement, and
+        # RESTRICT would refuse it if the planned swim went first. A direct delete of a
+        # logged planned swim is still refused; the API clears the link first.
         sa.UniqueConstraint("scheduled_swim_id", name="uq_swim_session_scheduled_swim"),
         sa.ForeignKeyConstraint(
             ["profile_id", "scheduled_swim_id"],
             ["scheduled_swim.profile_id", "scheduled_swim.id"],
             name="fk_swim_session_scheduled_swim_same_user",
-            ondelete="RESTRICT",
         ),
         sa.Index("ix_swim_session_profile_started", "profile_id", sa.desc("started_at")),
     )
