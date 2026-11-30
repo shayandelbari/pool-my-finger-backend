@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
-from app.routers import health, me, pools, profile
+from app.routers import health, me, pools, profile, swims
 
 settings = get_settings()
 
@@ -13,6 +13,7 @@ register_error_handlers(app)
 api = APIRouter(prefix="/v1")
 api.include_router(me.router)
 api.include_router(profile.router)
+api.include_router(swims.router)
 api.include_router(pools.router)
 
 app.include_router(health.router)

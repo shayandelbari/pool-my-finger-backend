@@ -13,3 +13,12 @@ USERNAME_CHECK_WINDOW_SECONDS = 60
 
 # A username is this many characters at most. The comparison ignores case.
 USERNAME_MAX_LENGTH = 30
+
+# One exercise, and one set. Changing these does not change a table.
+WORKOUT_DISTANCE_MAX = 10_000
+WORKOUT_DURATION_MAX = 4 * 60 * 60
+WORKOUT_REST_MAX = 60 * 60
+WORKOUT_REPEAT_MAX = 50
+WORKOUT_ROUNDS_MAX = 50
+WORKOUT_ITEMS_MAX = 100
+WORKOUT_SET_ITEMS_MAX = 30

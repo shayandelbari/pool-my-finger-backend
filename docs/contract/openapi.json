@@ -326,6 +326,179 @@
         }
       }
     },
+    "/v1/me/swims": {
+      "get": {
+        "tags": [
+          "swims"
+        ],
+        "summary": "Get Swims",
+        "description": "The user's logged swims, newest first. One page for now.",
+        "operationId": "get_swims_v1_me_swims_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SwimOut_"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/swims/{swim_id}": {
+      "put": {
+        "tags": [
+          "swims"
+        ],
+        "summary": "Put Swim",
+        "description": "Create or replace one logged swim. Totals are computed here.",
+        "operationId": "put_swim_v1_me_swims__swim_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwimIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwimOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "swims"
+        ],
+        "summary": "Remove Swim",
+        "description": "Delete one logged swim. 204 when it is already gone.",
+        "operationId": "remove_swim_v1_me_swims__swim_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/swims/totals": {
+      "post": {
+        "tags": [
+          "swims"
+        ],
+        "summary": "Post Totals",
+        "description": "Totals for a workout that has not been saved.",
+        "operationId": "post_totals_v1_me_swims_totals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Workout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkoutTotals"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/pools": {
       "get": {
         "tags": [
@@ -615,6 +788,77 @@
         ],
         "title": "DayOfWeek"
       },
+      "Exercise": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "exercise",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "stroke": {
+            "$ref": "#/components/schemas/Stroke"
+          },
+          "distance_meters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Meters"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 14400.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "repeat_count": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Repeat Count",
+            "default": 1
+          },
+          "rest_after_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3600.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest After Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "stroke"
+        ],
+        "title": "Exercise"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -776,6 +1020,33 @@
           "is_closed"
         ],
         "title": "OpeningHoursOut"
+      },
+      "Page_SwimOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SwimOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "Page[SwimOut]"
       },
       "PoolDayOut": {
         "properties": {
@@ -1357,6 +1628,63 @@
         ],
         "title": "RegionOut"
       },
+      "Rest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rest",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seconds": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "seconds"
+        ],
+        "title": "Rest"
+      },
+      "RestInSet": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "rest",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seconds": {
+            "type": "integer",
+            "maximum": 3600.0,
+            "minimum": 1.0,
+            "title": "Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "seconds"
+        ],
+        "title": "RestInSet",
+        "description": "A rest inside a set. Same shape as a top-level rest."
+      },
       "ScraperHealth": {
         "properties": {
           "status": {
@@ -1571,6 +1899,117 @@
         ],
         "title": "SessionState"
       },
+      "SetBlock": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "rounds": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Rounds",
+            "default": 1
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SetExercise"
+                },
+                {
+                  "$ref": "#/components/schemas/RestInSet"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "exercise": "#/components/schemas/SetExercise",
+                  "rest": "#/components/schemas/RestInSet"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "items"
+        ],
+        "title": "SetBlock"
+      },
+      "SetExercise": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "exercise",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "stroke": {
+            "$ref": "#/components/schemas/Stroke"
+          },
+          "distance_meters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Meters"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 14400.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "repeat_count": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Repeat Count",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "stroke"
+        ],
+        "title": "SetExercise",
+        "description": "An exercise inside a set. Rest after it belongs to the set, not the exercise."
+      },
       "SlotSource": {
         "type": "string",
         "enum": [
@@ -1578,6 +2017,200 @@
           "llm"
         ],
         "title": "SlotSource"
+      },
+      "Stroke": {
+        "type": "string",
+        "enum": [
+          "front_crawl",
+          "backstroke",
+          "breaststroke",
+          "butterfly",
+          "kick",
+          "pull",
+          "drill",
+          "mixed"
+        ],
+        "title": "Stroke"
+      },
+      "SwimIn": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "pool_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Id"
+          },
+          "other_pool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Pool Name"
+          },
+          "pool_length_meters": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Pool Length Meters",
+            "default": 25
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "scheduled_swim_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Swim Id"
+          },
+          "workout": {
+            "$ref": "#/components/schemas/Workout"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at"
+        ],
+        "title": "SwimIn",
+        "description": "A logged swim the app saves. Read-only fields are ignored if the app sends them back."
+      },
+      "SwimOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "pool_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Id"
+          },
+          "pool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pool Name"
+          },
+          "other_pool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Pool Name"
+          },
+          "pool_length_meters": {
+            "type": "integer",
+            "title": "Pool Length Meters"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "is_health_kit": {
+            "type": "boolean",
+            "title": "Is Health Kit"
+          },
+          "scheduled_swim_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduled Swim Id"
+          },
+          "workout": {
+            "$ref": "#/components/schemas/Workout"
+          },
+          "total_meters": {
+            "type": "integer",
+            "title": "Total Meters"
+          },
+          "total_seconds": {
+            "type": "integer",
+            "title": "Total Seconds"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "started_at",
+          "pool_id",
+          "pool_name",
+          "other_pool_name",
+          "pool_length_meters",
+          "notes",
+          "is_health_kit",
+          "scheduled_swim_id",
+          "workout",
+          "total_meters",
+          "total_seconds",
+          "updated_at"
+        ],
+        "title": "SwimOut"
       },
       "SwimPeriodOut": {
         "properties": {
@@ -1795,6 +2428,62 @@
         ],
         "title": "WireAudience",
         "description": "Audiences on the wire. Lane swimming is `lanes`, not an audience."
+      },
+      "Workout": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 1
+          },
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Exercise"
+                },
+                {
+                  "$ref": "#/components/schemas/Rest"
+                },
+                {
+                  "$ref": "#/components/schemas/SetBlock"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "exercise": "#/components/schemas/Exercise",
+                  "rest": "#/components/schemas/Rest",
+                  "set": "#/components/schemas/SetBlock"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Workout"
+      },
+      "WorkoutTotals": {
+        "properties": {
+          "total_meters": {
+            "type": "integer",
+            "title": "Total Meters"
+          },
+          "total_seconds": {
+            "type": "integer",
+            "title": "Total Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_meters",
+          "total_seconds"
+        ],
+        "title": "WorkoutTotals"
       }
     },
     "securitySchemes": {
