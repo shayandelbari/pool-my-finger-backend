@@ -1,6 +1,6 @@
 # PMF API contract
 
-**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). No user-data route exists yet. Built so far: `GET /health/*`, `GET /v1/me`, and the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`).
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), and the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`).
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
 
