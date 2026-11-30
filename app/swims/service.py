@@ -1,6 +1,6 @@
 """Logged swims. Takes a session and does not commit; the route does."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlmodel import Session
@@ -33,10 +33,16 @@ def save_swim(
     existing = store.get_swim(session, swim_id)
     if existing is not None and existing.profile_id != user.id:
         raise APIError(404, "not_found", "That swim isn't yours.")
-    if existing is not None and existing.is_health_kit:
-        raise APIError(409, "health_swim_locked", "An Apple Health swim can't be edited.")
+    health = existing is not None and existing.is_health_kit
+    if health and _utc(body.started_at) != _utc(existing.started_at):
+        # Every value read from Apple Health is locked: its start, and its distance and
+        # time (kept in the totals). The pool, notes, workout and planned-swim link can
+        # be completed (decided 2026-11-25).
+        raise APIError(409, "health_swim_locked", "An Apple Health swim's time can't change.")
 
     meters, seconds = workout_totals(body.workout)
+    if health:
+        meters, seconds = existing.total_meters, existing.total_seconds
     workout = body.workout.model_dump(mode="json")
     previous = existing.started_at if existing is not None else None
     if existing is None:
@@ -92,6 +98,11 @@ def delete_swim(session: Session, user: AuthUser, swim_id: UUID) -> None:
 def preview_totals(workout: Workout) -> WorkoutTotals:
     meters, seconds = workout_totals(workout)
     return WorkoutTotals(total_meters=meters, total_seconds=seconds)
+
+
+def _utc(moment: datetime) -> datetime:
+    # SQLite hands back naive datetimes; they are UTC.
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
 def _require_started(body: SwimIn, now: datetime) -> None:

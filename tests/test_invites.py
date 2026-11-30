@@ -14,11 +14,12 @@ from app.main import app
 from app.models.user.profile import Profile
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import ScheduledSwimInvite
+from app.models.user.swim_group import SwimGroup
 from app.routers.invites import invite_now
 from app.routers.plans import plan_now
 from tests.jwt_helpers import USER_ID, FakeKeySource, make_token, make_verifier, new_private_key
 from tests.models.test_user_models import add_auth_user
-from tests.test_plans import BEN_ID, NOW, OTHER_ID, SWIM_ID, _body, _slot, _slot_id
+from tests.test_plans import BEN_ID, NOW, OTHER_ID, SWIM_ID, _at, _body, _slot, _slot_id
 
 client = TestClient(app)
 private_key = new_private_key()
@@ -200,3 +201,48 @@ def test_two_inviters_at_one_session_get_separate_groups(signed_in: Session):
 
     assert first.id != second.id
     assert _group(signed_in, swims[0]).id == first.id
+
+
+def _together(session: Session) -> str:
+    buddy_id = _buddies()
+    _plan(session)
+    sent = client.post(
+        f"/v1/me/planned-swims/{SWIM_ID}/invites",
+        headers=bearer(),
+        json={"swim_buddy_ids": [buddy_id]},
+    )
+    accepted = client.post(
+        f"/v1/me/planned-swims/invites/{sent.json()[0]['id']}/accept", headers=bearer(BEN_ID)
+    )
+    return accepted.json()["id"]
+
+
+def test_the_organizer_cancelling_leaves_the_group_and_tells_the_others(signed_in: Session):
+    bens_swim = _together(signed_in)
+
+    cancelled = client.delete(f"/v1/me/planned-swims/{SWIM_ID}", headers=bearer())
+    ben = client.get("/v1/me/planned-swims", headers=bearer(BEN_ID))
+    notices = client.get("/v1/me/notifications", headers=bearer(BEN_ID))
+
+    assert cancelled.status_code == 204
+    assert ben.json()["items"][0]["id"] == bens_swim
+    assert ben.json()["items"][0]["swimming_with"] == []
+    assert notices.json()["items"][0]["kind"] == "swim_buddy_left"
+    assert notices.json()["items"][0]["swim_id"] == bens_swim
+    assert notices.json()["items"][0]["data"]["username"] == "ada"
+    assert signed_in.exec(select(func.count()).select_from(SwimGroup)).one() == 0
+
+
+def test_changing_your_own_time_leaves_the_group(signed_in: Session):
+    _together(signed_in)
+
+    moved = client.patch(
+        f"/v1/me/planned-swims/{SWIM_ID}",
+        headers=bearer(),
+        json={"starts_at": _at(date(2026, 11, 30), 12, 15).isoformat()},
+    )
+    notices = client.get("/v1/me/notifications", headers=bearer(BEN_ID))
+
+    assert moved.status_code == 200
+    assert moved.json()["swimming_with"] == []
+    assert notices.json()["items"][0]["kind"] == "swim_buddy_left"

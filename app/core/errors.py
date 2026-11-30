@@ -6,12 +6,15 @@ docs/contract/api-contract.md.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+
+from app.core.limits import REQUEST_BODY_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +23,7 @@ logger = logging.getLogger(__name__)
 _CODES = {
     401: "unauthorized",
     404: "not_found",
+    413: "payload_too_large",
     422: "validation_error",
     429: "rate_limited",
     500: "server_error",
@@ -98,10 +102,21 @@ def field_path(location: tuple[Any, ...]) -> str:
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    app.middleware("http")(_limit_body_size)
     app.add_exception_handler(APIError, _api_error)
     app.add_exception_handler(HTTPException, _http_exception)
     app.add_exception_handler(RequestValidationError, _validation_error)
     app.add_exception_handler(Exception, _unhandled)
+
+
+async def _limit_body_size(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Refuse a body over REQUEST_BODY_MAX_BYTES from its Content-Length, before reading it."""
+    length = request.headers.get("content-length")
+    if length is not None and length.isdigit() and int(length) > REQUEST_BODY_MAX_BYTES:
+        return error_response(413, "payload_too_large", "That request is too large.")
+    return await call_next(request)
 
 
 def _api_error(_request: Request, exc: Exception) -> JSONResponse:

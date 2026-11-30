@@ -354,6 +354,13 @@ classDiagram
 
 ## Decisions
 
+- 2026-11-30 (Shayan, review of the routes): leaving a group (cancelling, or changing
+  your own time) notifies the others with a `swim_buddy_left` notice, and a group down to
+  one person ends. Rest with nothing after it in the swim doesn't count toward time. A
+  declined request answers like one still waiting, so the after-a-decline limit is
+  dropped; a blocked person who wasn't waiting on their own request no longer sees the
+  row. An Apple Health swim keeps its start, distance and time; the rest can be edited.
+
 - 2026-11-30 (review of the built tables): a session can have any number of swim groups;
   foreign keys between two tables that both cascade from `profile` use `NO ACTION`, so
   deleting an account can't fail on the order of the cascade; every enum column has a

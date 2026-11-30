@@ -108,19 +108,34 @@ def test_a_block_is_invisible_and_matches_a_request_already_sent(signed_in: Sess
     assert blocked.json()[0]["username"] == "ben"
 
 
-def test_asking_again_after_three_declines_is_limited(
-    signed_in: Session, monkeypatch: pytest.MonkeyPatch
-):
-    monkeypatch.setattr(service, "BUDDY_DECLINE_LIMIT", 1)
+def test_asking_again_after_a_decline_looks_like_a_request_still_waiting(signed_in: Session):
+    created = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    client.post(f"/v1/me/buddies/{created.json()['id']}/decline", headers=bearer(BEN_ID))
+    client.post("/v1/me/buddies", headers=bearer(CARA_ID), json={"username": "dan"})
+
+    declined_again = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    waiting_again = client.post("/v1/me/buddies", headers=bearer(CARA_ID), json={"username": "dan"})
+
+    assert declined_again.status_code == waiting_again.status_code == 409
+    assert declined_again.json()["code"] == waiting_again.json()["code"] == "request_already_sent"
+
+
+def test_a_blocked_buddy_sees_the_same_as_after_a_removal(signed_in: Session):
     created = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
     buddy_id = created.json()["id"]
-    client.post(f"/v1/me/buddies/{buddy_id}/decline", headers=bearer(BEN_ID))
+    client.post(f"/v1/me/buddies/{buddy_id}/accept", headers=bearer(BEN_ID))
+    client.post(f"/v1/me/buddies/{buddy_id}/block", headers=bearer(BEN_ID))
 
-    again = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    hidden = client.get("/v1/me/buddies", headers=bearer())
+    asked = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    asked_twice = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    blocker = client.get("/v1/me/buddies", headers=bearer(BEN_ID))
 
-    assert again.status_code == 429
-    assert again.json()["code"] == "asked_too_often"
-    assert int(again.headers["Retry-After"]) > 0
+    assert hidden.json() == []
+    assert asked.status_code == 201
+    assert asked.json()["status"] == "pending_outgoing"
+    assert asked_twice.json()["code"] == "request_already_sent"
+    assert blocker.json()[0]["status"] == "blocked"
 
 
 def test_the_daily_request_limit_counts_who_asked_today(

@@ -10,6 +10,7 @@ from sqlmodel import Session
 
 from app.core.auth import get_token_verifier
 from app.core.db import get_session
+from app.core.limits import REQUEST_BODY_MAX_BYTES
 from app.main import app
 from app.models.pool.pool import Access, Pool
 from app.models.pool.pool_type import PoolType
@@ -87,7 +88,8 @@ def test_put_saves_a_swim_and_computes_totals(signed_in: Session):
 
     assert created.status_code == 201
     assert created.json()["total_meters"] == 400
-    assert created.json()["total_seconds"] == 510
+    # The 30 s rest after the only exercise has nothing after it, so it does not count.
+    assert created.json()["total_seconds"] == 480
     assert created.json()["is_health_kit"] is False
     assert created.json()["pool_name"] is None
     assert listed.status_code == 200
@@ -136,6 +138,46 @@ def test_a_health_swim_is_locked(signed_in: Session):
 
     assert response.status_code == 409
     assert response.json()["code"] == "health_swim_locked"
+
+
+def test_a_health_swim_can_be_completed_but_keeps_its_values(signed_in: Session):
+    started = NOW - timedelta(hours=2)
+    signed_in.add(
+        SwimSession(
+            id=SWIM_ID,
+            profile_id=USER_ID,
+            started_at=started,
+            is_health_kit=True,
+            total_meters=1500,
+            total_seconds=2400,
+        )
+    )
+    signed_in.commit()
+
+    response = client.put(
+        f"/v1/me/swims/{SWIM_ID}",
+        headers=bearer(),
+        json=swim_body(started_at=started.isoformat(), notes="felt strong"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["notes"] == "felt strong"
+    assert response.json()["workout"]["items"][0]["stroke"] == "front_crawl"
+    # Distance and time came from Apple Health and stay, whatever the workout adds up to.
+    assert response.json()["total_meters"] == 1500
+    assert response.json()["total_seconds"] == 2400
+    assert response.json()["is_health_kit"] is True
+
+
+def test_a_body_over_the_size_limit_is_413():
+    response = client.post(
+        "/v1/me/swims/totals",
+        content=b"x" * (REQUEST_BODY_MAX_BYTES + 1),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["code"] == "payload_too_large"
 
 
 def test_another_users_swim_id_is_404(signed_in: Session):
@@ -199,7 +241,7 @@ def test_totals_preview_saves_nothing(signed_in: Session):
     listed = client.get("/v1/me/swims", headers=bearer())
 
     assert response.status_code == 200
-    assert response.json() == {"total_meters": 400, "total_seconds": 510}
+    assert response.json() == {"total_meters": 400, "total_seconds": 480}
     assert listed.json()["items"] == []
 
 

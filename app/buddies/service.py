@@ -9,7 +9,7 @@ from sqlmodel import Session
 from app.buddies import store
 from app.buddies.wire import BuddyOut, BuddyView
 from app.core.errors import APIError
-from app.core.limits import BUDDY_DECLINE_LIMIT, BUDDY_REQUESTS_PER_DAY
+from app.core.limits import BUDDY_REQUESTS_PER_DAY
 from app.core.tokens import AuthUser
 from app.models.user.profile import Profile
 from app.models.user.swim_buddy import BuddyStatus, SwimBuddy
@@ -85,6 +85,12 @@ def block_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: dateti
     withdraw_open(session, row.id)
     if row.status == BuddyStatus.BLOCKED:
         return
+    other = row.user_high_id if row.user_low_id == user.id else row.user_low_id
+    if not (row.status == BuddyStatus.PENDING and row.requested_by == other):
+        # Only someone whose request was still waiting keeps seeing it as sent. For
+        # anyone else (an accepted buddy, a declined request) the row disappears, as
+        # after a removal: nothing tells them they were blocked.
+        row.requested_by = user.id
     row.status = BuddyStatus.BLOCKED
     row.blocked_by = user.id
     row.responded_at = now
@@ -118,22 +124,24 @@ def _existing(session: Session, me: Profile, row: SwimBuddy, now: datetime) -> t
     if row.status == BuddyStatus.ACCEPTED:
         raise APIError(409, "already_buddies", "You're already Swim Buddies.")
     if row.status == BuddyStatus.BLOCKED and row.blocked_by != me.id:
-        raise APIError(409, "request_already_sent", "You already asked them.")
+        # Blocked: answer exactly as for a request that is sent and waiting.
+        if row.requested_by == me.id:
+            raise APIError(409, "request_already_sent", "You already asked them.")
+        _require_daily(session, me, now)
+        row.requested_by = me.id
+        row.requested_at = now
+        session.flush()
+        return 201, _must(session, row, me.id)
     if row.status == BuddyStatus.BLOCKED:
         return 200, _must(session, row, me.id)
-    if row.status == BuddyStatus.PENDING and row.requested_by == me.id:
+    if row.requested_by == me.id and row.status in (BuddyStatus.PENDING, BuddyStatus.DECLINED):
+        # A declined request still looks pending to its sender, so asking again gets the
+        # same answer as a request that is still waiting (decided 2026-11-30).
         raise APIError(409, "request_already_sent", "You already asked them.")
     if row.status == BuddyStatus.PENDING:
         _accept(row, now)
         session.flush()
         return 200, _must(session, row, me.id)
-    if row.requested_by == me.id and row.declined_count >= BUDDY_DECLINE_LIMIT:
-        raise APIError(
-            429,
-            "asked_too_often",
-            "You've asked them too many times.",
-            headers={"Retry-After": str(_retry_after(now, me.timezone))},
-        )
     _require_daily(session, me, now)
     row.status = BuddyStatus.PENDING
     row.requested_by = me.id
@@ -208,7 +216,7 @@ def _view(row: SwimBuddy, caller: UUID) -> BuddyView | None:
     if row.status == BuddyStatus.BLOCKED:
         if row.blocked_by == caller:
             return BuddyView.BLOCKED
-        return BuddyView.PENDING_OUTGOING
+        return BuddyView.PENDING_OUTGOING if row.requested_by == caller else None
     if row.status == BuddyStatus.DECLINED:
         if row.requested_by == caller:
             return BuddyView.PENDING_OUTGOING

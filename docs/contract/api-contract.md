@@ -61,7 +61,7 @@ Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three pub
 | `POST /me/planned-swims/invites/{id}/accept` | token | — | 201 `ScheduledSwim` (the user's own copy), or 200 with the swim they had already planned for that session, now in the group | 404 `invite_no_longer_available` | notices |
 | `POST /me/planned-swims/invites/{id}/decline` | token | — | 204 | 404 `invite_no_longer_available` | notices |
 | `GET /me/goal` | token | — | 200 `{"goal": Goal \| null, "next_goal": Goal \| null, "week_start": date, "value_achieved": int}`: the goal in effect this week (null under no\_goal), the change saved for next Monday if any, and this week's progress from `cflo` (0 when there is no row yet) | — | now, Home's ring |
-| `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 200 `{"goal": Goal}` | 422 | now |
+| `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 201 `Goal`; 200 with the same goal when the same body is sent again | 422, 409 `id_conflict` | now |
 | `GET /me/goals` | token | `?weeks=12` | 200 `[GoalWeek]`, one per past week, from cflo, with `value_achieved` | — | H1 "Goal met N of the last 12 weeks" |
 | `GET /me/cflo` | token | `?weeks=30` | 200 `[CFloWeek]`, oldest first | — | now |
 | `GET /me/buddies` | token | — | 200 `[SwimBuddy]` (no rows the user declined) | — | now |
@@ -188,7 +188,7 @@ WorkoutTotals total_meters int, total_seconds int                               
 Stroke        "front_crawl"|"backstroke"|"breaststroke"|"butterfly"|"kick"|"pull"|"drill"|"mixed"
 ```
 
-`is_health_kit` has to be read-only: if the app could send `false`, it could unlock an Apple Health swim and the lock would mean nothing. The stored value wins; only the Phase 2 import sets it. Every workout item has a UUID the app makes, so a replace keeps each step's identity.
+`is_health_kit` has to be read-only: if the app could send `false`, it could unlock an Apple Health swim and the lock would mean nothing. The stored value wins; only the Phase 2 import sets it. **On an Apple Health swim every value read from Health is locked** (decided 2026-11-25): a changed `started_at` answers 409 `health_swim_locked`, and `total_meters` / `total_seconds` keep Health's figures whatever the workout adds up to. The pool, notes, workout (strokes and steps) and planned-swim link can be completed. Every workout item has a UUID the app makes, so a replace keeps each step's identity.
 
 **Input and output are separate models (decided 26 Nov).** The route takes `SwimSessionIn` and returns `SwimSessionOut`. `SwimSessionIn` has no read-only fields at all (`pool_name`, `is_health_kit`, the totals, `updated_at`), so the route can't copy them into the row by mistake. If the app sends one anyway, the backend **ignores it** rather than answering 422, so the app can send back the object it received. The same split applies to every DTO with read-only fields.
 
@@ -271,6 +271,12 @@ Notification        id uuid, kind str, swim_id uuid?, on_date date?, message str
                     created_at timestamp, read_at timestamp?, resolved_at timestamp?
 ```
 
+Group notice kind (2026-11-30):
+
+| Kind | `data` | The app offers |
+| --- | --- | --- |
+| `swim_buddy_left` | `{"username", "display_name"}` | "Ana can't make it anymore." Information only (written already resolved): the user decides whether to go. Written for everyone still in a group when someone, the organizer included, cancels their swim or changes its time. |
+
 Calendar notice kinds (other kinds come with their features; the app ignores kinds it doesn't know):
 
 | Kind | `data` | The app offers |
@@ -347,15 +353,15 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 **Swim Buddy rules (decided 2026-11-27)**
 
 - **Block works from any state**: a pending request, or an accepted buddy (removed first). `DELETE /me/buddies/{id}/block` unblocks.
-- **A block is never shown to the blocked person.** Their view of the row stays `pending_outgoing`, and a new request from them looks sent but never arrives. Only the person who blocked sees `blocked`.
+- **A block is never shown to the blocked person** (made exact 2026-11-30). If their own request was still waiting, it keeps showing as `pending_outgoing`. Otherwise (an accepted buddy, or the blocker's request to them) the row disappears for them, exactly as after a removal; a new request from them then answers 201 `pending_outgoing` and never arrives. Every answer they get is one they could get without a block. Only the person who blocked sees `blocked`.
 - **A request in the other direction accepts.** If B already asked A, A's `POST /me/buddies {"username": "b"}` accepts B's request and answers 200 with `accepted` (no more 409 `request_pending_from_them`).
 - **Removing or blocking withdraws pending invites** sent over that connection, in either direction (they answer `invite_no_longer_available`). Swims already accepted stay, and their people stay in the group.
-- **A declined request keeps showing to the sender as `pending_outgoing`** (confirmed), so nobody is told they were turned down.
+- **A declined request keeps showing to the sender as `pending_outgoing`** (confirmed), so nobody is told they were turned down. Asking again answers 409 `request_already_sent`, the same as for a request still waiting (decided 2026-11-30), so there is no separate after-a-decline limit: `asked_too_often` is gone. The person who declined can still ask them.
 - The pair is stored in a fixed order with explicit `requested_by` and `blocked_by` (section 7, row 6), so a new request never rewrites who asked or who blocked.
 
 ### Error codes
 
-**Generic codes**, which any route may return: `validation_error` (422, with `fields`), `not_found` (404: missing, removed, or owned by someone else), `unauthorized` (401: the app refreshes the token and retries once), `rate_limited` (429, `Retry-After`), `server_error` (500), `unavailable` (503). The specific codes below take their place where they exist.
+**Generic codes**, which any route may return: `validation_error` (422, with `fields`), `not_found` (404: missing, removed, or owned by someone else), `unauthorized` (401: the app refreshes the token and retries once), `payload_too_large` (413: a body over `REQUEST_BODY_MAX_BYTES` in `limits.py`, 256 KB, refused from its `Content-Length` before it is read), `rate_limited` (429, `Retry-After`), `server_error` (500), `unavailable` (503). The specific codes below take their place where they exist.
 
 **A shadow block shows in no error** (decided 2026-11-27): a blocked person gets exactly the answers any other sender would (`request_already_sent`, the same limits), never a code that exists only because of the block. A test compares the two.
 
@@ -374,7 +380,7 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 | `user_not_found` | 404 | `POST /me/buddies` |
 | `cannot_add_yourself` | 422 | `POST /me/buddies` |
 | `already_buddies` · `request_already_sent` | 409 | `POST /me/buddies` (a request to someone who already asked you accepts theirs instead) |
-| `daily_limit_reached` · `asked_too_often` | 429 | `POST /me/buddies` (the second is the after-a-decline limit the app's doc leaves unnamed) |
+| `daily_limit_reached` | 429 | `POST /me/buddies` |
 | `request_no_longer_available` | 404 | buddy accept, decline, block, remove, unblock |
 | `invalid_auth_code` | 422 | `POST /me/calendar/connection`: Google refused the code (expired or already used) |
 | `missing_scopes` | 422 | `POST /me/calendar/connection`: the user unticked a permission on Google's screen; `data: {"missing": [scope]}` |

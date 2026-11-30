@@ -13,7 +13,29 @@ def workout_totals(workout: Workout) -> tuple[int, int]:
         item_meters, item_seconds = _item_totals(item)
         meters += item_meters
         seconds += item_seconds
-    return meters, seconds
+    return meters, seconds - _trailing_rest(workout.items)
+
+
+def _trailing_rest(items: list[WorkoutItem]) -> int:
+    """Rest with nothing after it in the swim: it doesn't count (decided 2026-11-21).
+
+    Walks back from the end until the last length swum: top-level rests at the end, the
+    rest after an exercise's last repeat, and the rests closing a set's last round.
+    """
+    trailing = 0
+    for item in reversed(items):
+        if isinstance(item, Rest):
+            trailing += item.seconds
+            continue
+        if isinstance(item, SetBlock):
+            for child in reversed(item.items):
+                if isinstance(child, Rest):
+                    trailing += child.seconds
+                    continue
+                break
+            return trailing
+        return trailing + (item.rest_after_seconds or 0)
+    return trailing
 
 
 def _item_totals(item: WorkoutItem | SetExercise | Rest) -> tuple[int, int]:

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.core.auth import CurrentUserDep
 from app.core.db import SessionDep
@@ -22,8 +22,15 @@ def swim_now() -> datetime:
 
 
 @router.get("", response_model=Page[SwimOut])
-def get_swims(user: CurrentUserDep, session: SessionDep) -> Page[SwimOut]:
-    """The user's logged swims, newest first. One page for now."""
+def get_swims(
+    user: CurrentUserDep,
+    session: SessionDep,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+    cursor: Annotated[str | None, Query()] = None,
+) -> Page[SwimOut]:
+    """The user's logged swims, newest first. One page for now: `limit` and `cursor` are
+    accepted so paging can be switched on without changing the app."""
+    _ = limit, cursor
     return Page(items=list_swims(session, user), next_cursor=None)
 
 

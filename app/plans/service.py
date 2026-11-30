@@ -1,7 +1,7 @@
 """Plan a swim or a weekly series. Takes a session and does not commit."""
 
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
@@ -11,8 +11,10 @@ from app.core.errors import APIError, FieldError
 from app.core.page import Page
 from app.core.tokens import AuthUser
 from app.models.pool.swim_slot import SwimSlot
+from app.models.user.notification import Notification
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_series import ScheduledSwimSeries
+from app.models.user.swim_group import SwimGroup
 from app.plans import rules, store
 from app.plans.rules import as_utc
 from app.plans.wire import (
@@ -183,6 +185,9 @@ def patch_swim(
         _outside()
     if as_utc(starts_at) < as_utc(window_start) or as_utc(ends_at) > as_utc(window_end):
         _outside()
+    if as_utc(starts_at) != as_utc(row.starts_at) or as_utc(ends_at) != as_utc(row.ends_at):
+        # Changing your own time means you're no longer swimming together.
+        leave_group(session, row, now=now)
     row.starts_at = as_utc(starts_at)
     row.ends_at = as_utc(ends_at)
     session.flush()
@@ -224,6 +229,7 @@ def delete_swim(
         for item in store.series_swims(session, series_id):
             if item.on_date >= row.on_date:
                 _write_event(session, user, item, "delete", port, key, now)
+                leave_group(session, item, now=now)
                 _remove(session, item)
         earlier = [
             item for item in store.series_swims(session, series_id) if item.on_date < row.on_date
@@ -236,7 +242,52 @@ def delete_swim(
         session.flush()
         return
     _write_event(session, user, row, "delete", port, key, now)
+    leave_group(session, row, now=now)
     _remove(session, row)
+    session.flush()
+
+
+LEFT_SWIM = "swim_buddy_left"
+
+
+def leave_group(session: Session, row: ScheduledSwim, *, now: datetime) -> None:
+    """Take one person's swim out of its group (decided 2026-11-26).
+
+    Nobody owns a group, the organizer included. Everyone still in it gets a notice and
+    decides whether to go; their swims stay as they are. A group needs two people, so
+    the last one left becomes a solo swim and the empty group is deleted.
+    """
+    if row.group_id is None:
+        return
+    group_id = row.group_id
+    others = [other for other in store.group_swims(session, group_id) if other.id != row.id]
+    row.group_id = None
+    leaver = store.profile(session, row.profile_id)
+    username = leaver.username if leaver is not None else None
+    display_name = leaver.display_name if leaver is not None else None
+    name = display_name or username or "Someone"
+    for other in others:
+        session.add(
+            Notification(
+                id=uuid4(),
+                profile_id=other.profile_id,
+                kind=LEFT_SWIM,
+                swim_id=other.id,
+                on_date=other.on_date,
+                message=f"{name} can't make it anymore.",
+                data={"username": username, "display_name": display_name},
+                created_at=now,
+                # Information only: nothing to answer, so it never blocks a later notice.
+                resolved_at=now,
+            )
+        )
+    if len(others) <= 1:
+        for other in others:
+            other.group_id = None
+        session.flush()
+        group = session.get(SwimGroup, group_id)
+        if group is not None:
+            session.delete(group)
     session.flush()
 
 
