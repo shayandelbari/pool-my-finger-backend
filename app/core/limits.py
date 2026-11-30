@@ -22,3 +22,8 @@ WORKOUT_REPEAT_MAX = 50
 WORKOUT_ROUNDS_MAX = 50
 WORKOUT_ITEMS_MAX = 100
 WORKOUT_SET_ITEMS_MAX = 30
+
+# A goal value above this is refused. The database only requires a value above 0.
+GOAL_VALUE_MAX = 1_000_000
+GOAL_HISTORY_WEEKS = 12
+CFLO_WEEKS = 30

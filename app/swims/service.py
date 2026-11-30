@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app.core.errors import APIError
 from app.core.tokens import AuthUser
+from app.goals.progress import recompute_weeks
 from app.models._columns import utc_now
 from app.models.user.swim_session import SwimSession
 from app.models.user.workout import Workout
@@ -37,6 +38,7 @@ def save_swim(
 
     meters, seconds = workout_totals(body.workout)
     workout = body.workout.model_dump(mode="json")
+    previous = existing.started_at if existing is not None else None
     if existing is None:
         row = SwimSession(
             id=swim_id,
@@ -68,6 +70,10 @@ def save_swim(
         row = existing
         status = 200
     session.flush()
+    moments = [body.started_at]
+    if previous is not None:
+        moments.append(previous)
+    recompute_weeks(session, user.id, *moments)
     return status, _out(session, row)
 
 
@@ -77,8 +83,10 @@ def delete_swim(session: Session, user: AuthUser, swim_id: UUID) -> None:
         return
     if row.profile_id != user.id:
         raise APIError(404, "not_found", "That swim isn't yours.")
+    started = row.started_at
     session.delete(row)
     session.flush()
+    recompute_weeks(session, user.id, started)
 
 
 def preview_totals(workout: Workout) -> WorkoutTotals:
