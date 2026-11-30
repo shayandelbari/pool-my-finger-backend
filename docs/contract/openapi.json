@@ -1038,6 +1038,239 @@
         }
       }
     },
+    "/v1/me/planned-swims/invites": {
+      "get": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Get Invites",
+        "description": "Invites still waiting for the caller.",
+        "operationId": "get_invites_v1_me_planned_swims_invites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InviteOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Invites V1 Me Planned Swims Invites Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/me/planned-swims/invites/{invite_id}/accept": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Post Accept",
+        "description": "Accept. A session the invitee already planned joins the group instead of a copy.",
+        "operationId": "post_accept_v1_me_planned_swims_invites__invite_id__accept_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedSwim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/planned-swims/invites/{invite_id}/decline": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Post Decline",
+        "description": "Decline. A missing or withdrawn invite is 404.",
+        "operationId": "post_decline_v1_me_planned_swims_invites__invite_id__decline_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/planned-swims/{swim_id}/invites": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Post Invites",
+        "description": "Invite accepted Swim Buddies. Someone already invited gets that invite back.",
+        "operationId": "post_invites_v1_me_planned_swims__swim_id__invites_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "swim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Swim Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InviteOut"
+                  },
+                  "title": "Response Post Invites V1 Me Planned Swims  Swim Id  Invites Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/planned-swims": {
       "get": {
         "tags": [
@@ -2029,6 +2262,114 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "InviteFrom": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "display_name"
+        ],
+        "title": "InviteFrom"
+      },
+      "InviteIn": {
+        "properties": {
+          "swim_buddy_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Swim Buddy Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "swim_buddy_ids"
+        ],
+        "title": "InviteIn"
+      },
+      "InviteOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "swim": {
+            "$ref": "#/components/schemas/InviteSwim"
+          },
+          "from": {
+            "$ref": "#/components/schemas/InviteFrom"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InviteStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "swim",
+          "from",
+          "status",
+          "created_at"
+        ],
+        "title": "InviteOut"
+      },
+      "InviteStatus": {
+        "type": "string",
+        "enum": [
+          "invited",
+          "accepted",
+          "declined"
+        ],
+        "title": "InviteStatus"
+      },
+      "InviteSwim": {
+        "properties": {
+          "pool_name": {
+            "type": "string",
+            "title": "Pool Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pool_name",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "InviteSwim"
       },
       "Lanes": {
         "type": "string",

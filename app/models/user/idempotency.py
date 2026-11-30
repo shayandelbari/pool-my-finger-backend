@@ -21,7 +21,7 @@ class IdempotencyKey(SQLModel, table=True):
     )
     key: str = Field(sa_type=sa.Text)
     status_code: int
-    body: dict[str, Any] | None = Field(default=None, sa_type=JSONB)
+    body: Any | None = Field(default=None, sa_type=JSONB)
     # Response headers that belong to the first answer, such as Retry-After.
     headers: dict[str, str] | None = Field(default=None, sa_type=JSONB)
     created_at: datetime = Field(default_factory=utc_now)

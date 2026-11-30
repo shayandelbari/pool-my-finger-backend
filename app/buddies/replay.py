@@ -64,13 +64,19 @@ def _replay(prior: IdempotencyKey) -> Response:
     return JSONResponse(status_code=prior.status_code, content=prior.body, headers=prior.headers)
 
 
-def _payload(payload: object | None) -> dict[str, object] | None:
+def _payload(payload: object | None) -> object | None:
     if payload is None:
         return None
+    if isinstance(payload, list):
+        return [_dump(item) for item in payload]
+    return _dump(payload)
+
+
+def _dump(payload: object) -> dict[str, object] | None:
     dump = getattr(payload, "model_dump", None)
     if dump is None:
         return None
-    body = dump(mode="json")
+    body = dump(mode="json", by_alias=True)
     if isinstance(body, dict):
         return body
     return None

@@ -78,8 +78,11 @@ def decline_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: date
 
 def block_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: datetime) -> None:
     row = _pair(session, buddy_id, user.id)
-    # A person who was blocked still sees a pending request. Blocking it answers
-    # the same 204, and leaves the original block in place.
+    if row.status == BuddyStatus.BLOCKED and row.blocked_by != user.id:
+        return
+    from app.invites.service import withdraw_open
+
+    withdraw_open(session, row.id)
     if row.status == BuddyStatus.BLOCKED:
         return
     row.status = BuddyStatus.BLOCKED
@@ -102,9 +105,11 @@ def remove_buddy(session: Session, user: AuthUser, buddy_id: UUID) -> None:
         return
     if user.id not in (row.user_low_id, row.user_high_id):
         raise APIError(404, "not_found", "That connection wasn't found.")
-    # Withdrawing a request you were blocked on must not lift the other person's block.
     if row.status == BuddyStatus.BLOCKED and row.blocked_by != user.id:
         return
+    from app.invites.service import withdraw_open
+
+    withdraw_open(session, row.id)
     session.delete(row)
     session.flush()
 

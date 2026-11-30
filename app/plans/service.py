@@ -283,6 +283,10 @@ def _outside() -> None:
     )
 
 
+def show_swim(session: Session, row: ScheduledSwim, now: datetime) -> PlannedSwim:
+    return _out(session, row, now)
+
+
 def _out(session: Session, row: ScheduledSwim, now: datetime) -> PlannedSwim:
     slot = store.get_slot(session, row.slot_id)
     period = store.get_period(session, slot.period_id) if slot is not None else None
