@@ -18,7 +18,9 @@ from app.models.user import (
     Profile,
     ScheduledSwim,
     ScheduledSwimInvite,
+    ScheduledSwimPart,
     ScheduledSwimSeries,
+    ScheduledSwimSeriesPart,
     SwimBuddy,
     SwimGroup,
     SwimSession,
@@ -92,11 +94,13 @@ def test_buddies_go_with_either_profile():
 
 
 def test_planned_swims_point_at_a_slot_that_cannot_be_deleted_under_them():
-    for model in (ScheduledSwim, ScheduledSwimSeries, SwimGroup):
+    for model in (ScheduledSwimPart, ScheduledSwimSeriesPart, SwimGroup):
         assert foreign_key(model, "slot_id").target_fullname == "swim_slot.id"
         assert foreign_key(model, "slot_id").ondelete == "RESTRICT"
     assert foreign_key(ScheduledSwim, "profile_id", "profile.id").ondelete == "CASCADE"
-    assert "uq_scheduled_swim_profile_slot_date" in constraint_names(ScheduledSwim)
+    assert "uq_scheduled_swim_part_profile_slot_date" in constraint_names(ScheduledSwimPart)
+    assert "fk_scheduled_swim_part_swim" in constraint_names(ScheduledSwimPart)
+    assert "slot_id" not in ScheduledSwim.__table__.c  # type: ignore[attr-defined]
 
 
 def test_a_session_can_have_any_number_of_groups():
@@ -109,7 +113,7 @@ def test_a_series_belongs_to_the_same_user_as_its_swims():
     assert composite_key(ScheduledSwim, "fk_scheduled_swim_series_same_user").ondelete is None
     assert "uq_scheduled_swim_series_profile" in constraint_names(ScheduledSwimSeries)
     assert foreign_key(ScheduledSwim, "invited_from_id").ondelete == "SET NULL"
-    assert foreign_key(ScheduledSwim, "group_id").target_fullname == "swim_group.id"
+    assert foreign_key(ScheduledSwimPart, "group_id").target_fullname == "swim_group.id"
 
 
 def test_new_planned_swim_has_no_calendar_event():
@@ -117,14 +121,13 @@ def test_new_planned_swim_has_no_calendar_event():
     swim = ScheduledSwim(
         id=uuid4(),
         profile_id=ADA,
-        slot_id=1,
         on_date=MONDAY,
         starts_at=start,
         ends_at=start + timedelta(hours=1),
     )
 
     assert swim.calendar_state is CalendarState.NONE
-    assert swim.series_id is None and swim.group_id is None
+    assert swim.series_id is None
     assert "status" not in ScheduledSwim.__table__.c  # type: ignore[attr-defined]
     assert "reminder_minutes_before" not in ScheduledSwim.__table__.c  # type: ignore[attr-defined]
 

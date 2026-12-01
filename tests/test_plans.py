@@ -20,6 +20,7 @@ from app.models.scraper.page_snapshot import PageSnapshot
 from app.models.scraper.scrape_target import ScrapeTarget
 from app.models.user.profile import Profile
 from app.models.user.scheduled_swim import ScheduledSwim
+from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.scheduled_swim_series import ScheduledSwimSeries
 from app.models.user.swim_group import SwimGroup
 from app.models.user.swim_session import SwimSession
@@ -74,7 +75,7 @@ def _body(
     session: Session, day: date, start: int, end: int, *, minute: int = 0
 ) -> dict[str, object]:
     return {
-        "slot_id": _slot_id(session),
+        "slot_ids": [_slot_id(session)],
         "starts_at": _at(day, start, minute).isoformat(),
         "ends_at": _at(day, end, minute).isoformat(),
     }
@@ -99,6 +100,10 @@ def test_put_plans_the_swim_and_the_same_body_changes_nothing(signed_in: Session
     assert swim["calendar_state"] == "none"
     assert swim["swimming_with"] == []
     assert swim["schedule_status"]["state"] == "on"
+    assert "slot_id" not in swim
+    assert swim["parts"][0]["slot_id"] == _slot_id(signed_in)
+    assert swim["parts"][0]["position"] == 1
+    assert swim["parts"][0]["audience"] == "adults"
     assert swim["schedule_status"]["checked_at"].startswith("2026-11-30T08:00:00")
     assert again.status_code == 200
     assert again.json()["id"] == str(SWIM_ID)
@@ -128,7 +133,7 @@ def test_impossible_plans_are_refused(signed_in: Session):
         f"/v1/me/planned-swims/{SWIM_ID}",
         headers=bearer(),
         json={
-            "slot_id": 999,
+            "slot_ids": [999],
             "starts_at": _at(date(2026, 11, 30), 12).isoformat(),
             "ends_at": _at(date(2026, 11, 30), 13).isoformat(),
         },
@@ -178,7 +183,7 @@ def test_a_cancelled_session_cannot_be_planned(signed_in: Session):
 
 def test_a_series_stops_at_the_horizon_and_a_retry_returns_the_same_ids(signed_in: Session):
     body = {
-        "slot_id": _slot_id(signed_in),
+        "slot_ids": [_slot_id(signed_in)],
         "first_date": "2026-11-30",
         "start_time": "12:00:00",
         "end_time": "13:00:00",
@@ -232,7 +237,7 @@ def test_delete_unlinks_a_log_and_future_ends_the_series(signed_in: Session):
         f"/v1/me/planned-series/{SERIES_ID}",
         headers=bearer(),
         json={
-            "slot_id": _slot_id(signed_in),
+            "slot_ids": [_slot_id(signed_in)],
             "first_date": "2026-11-30",
             "start_time": "12:00:00",
             "end_time": "13:00:00",
@@ -287,18 +292,28 @@ def test_swimming_with_names_the_group_and_an_accepted_buddy(signed_in: Session)
         json=_body(signed_in, date(2026, 11, 30), 12, 13),
     )
     group_id = UUID("70000000-0000-0000-0000-000000000099")
-    signed_in.add(SwimGroup(id=group_id, slot_id=_slot_id(signed_in), on_date=date(2026, 11, 30)))
-    ada = signed_in.get(ScheduledSwim, SWIM_ID)
-    assert ada is not None
+    slot_id = _slot_id(signed_in)
+    signed_in.add(SwimGroup(id=group_id, slot_id=slot_id, on_date=date(2026, 11, 30)))
+    ada = signed_in.exec(
+        select(ScheduledSwimPart).where(ScheduledSwimPart.scheduled_swim_id == SWIM_ID)
+    ).one()
     ada.group_id = group_id
     signed_in.add(
         ScheduledSwim(
             id=OTHER_ID,
             profile_id=BEN_ID,
-            slot_id=_slot_id(signed_in),
             on_date=date(2026, 11, 30),
             starts_at=_at(date(2026, 11, 30), 12),
             ends_at=_at(date(2026, 11, 30), 13),
+        )
+    )
+    signed_in.add(
+        ScheduledSwimPart(
+            scheduled_swim_id=OTHER_ID,
+            position=1,
+            slot_id=slot_id,
+            profile_id=BEN_ID,
+            on_date=date(2026, 11, 30),
             group_id=group_id,
         )
     )
@@ -380,3 +395,78 @@ def _slot(session: Session) -> None:
         )
     )
     session.commit()
+
+
+def _add_slot(session: Session, start: time, end: time, *, cancelled: bool = False) -> int:
+    period = session.exec(select(SwimPeriod)).one()
+    assert period.id is not None
+    slot = SwimSlot(
+        period_id=period.id,
+        weekday=DayOfWeek.MONDAY,
+        start_time=start,
+        end_time=end,
+        audience=Audience.EVERYONE,
+        audience_label="All ages",
+        source=SlotSource.PAGE,
+        is_cancelled=cancelled,
+    )
+    session.add(slot)
+    session.commit()
+    assert slot.id is not None
+    return slot.id
+
+
+def test_back_to_back_sessions_are_one_swim(signed_in: Session):
+    first = _slot_id(signed_in)
+    second = _add_slot(signed_in, time(13, 0), time(14, 0))
+    created = client.put(
+        f"/v1/me/planned-swims/{SWIM_ID}",
+        headers=bearer(),
+        json={
+            "slot_ids": [first, second],
+            "starts_at": _at(date(2026, 11, 30), 12).isoformat(),
+            "ends_at": _at(date(2026, 11, 30), 13, 30).isoformat(),
+        },
+    )
+    later = _add_slot(signed_in, time(13, 20), time(14, 20))
+    gap = client.put(
+        f"/v1/me/planned-swims/{OTHER_ID}",
+        headers=bearer(),
+        json={
+            "slot_ids": [first, later],
+            "starts_at": _at(date(2026, 11, 30), 12).isoformat(),
+            "ends_at": _at(date(2026, 11, 30), 13, 40).isoformat(),
+        },
+    )
+
+    assert created.status_code == 201
+    swim = created.json()
+    assert swim["schedule_status"]["state"] == "on"
+    assert [part["slot_id"] for part in swim["parts"]] == [first, second]
+    assert [part["audience"] for part in swim["parts"]] == ["adults", "everyone"]
+    assert gap.status_code == 422
+    assert gap.json()["code"] == "parts_not_joined"
+
+
+def test_a_series_keeps_the_sessions_that_run_and_says_the_swim_is_shorter(signed_in: Session):
+    first = _slot_id(signed_in)
+    second = _add_slot(signed_in, time(13, 0), time(14, 0), cancelled=True)
+    created = client.put(
+        f"/v1/me/planned-series/{SERIES_ID}",
+        headers=bearer(),
+        json={
+            "slot_ids": [first, second],
+            "first_date": "2026-11-30",
+            "start_time": "12:00:00",
+            "end_time": "13:30:00",
+        },
+    )
+    notices = client.get("/v1/me/notifications", headers=bearer())
+
+    assert created.status_code == 201
+    swims = created.json()
+    assert [part["slot_id"] for part in swims[0]["parts"]] == [first]
+    assert swims[0]["schedule_status"]["state"] == "shortened"
+    assert [part["slot_id"] for part in swims[1]["parts"]] == [first, second]
+    assert notices.json()["items"][0]["kind"] == "swim_shortened"
+    assert notices.json()["items"][0]["data"]["dropped"][0]["slot_id"] == second

@@ -6,6 +6,7 @@ from sqlmodel import Session, select
 
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import InviteStatus, ScheduledSwimInvite
+from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.swim_buddy import SwimBuddy
 
 
@@ -48,10 +49,13 @@ def invited(session: Session) -> list[ScheduledSwimInvite]:
 
 
 def swim_on(session: Session, profile_id: UUID, slot_id: int, on_date) -> ScheduledSwim | None:
-    return session.exec(
-        select(ScheduledSwim).where(
-            ScheduledSwim.profile_id == profile_id,
-            ScheduledSwim.slot_id == slot_id,
-            ScheduledSwim.on_date == on_date,
+    part = session.exec(
+        select(ScheduledSwimPart).where(
+            ScheduledSwimPart.profile_id == profile_id,
+            ScheduledSwimPart.slot_id == slot_id,
+            ScheduledSwimPart.on_date == on_date,
         )
     ).first()
+    if part is None:
+        return None
+    return session.get(ScheduledSwim, part.scheduled_swim_id)

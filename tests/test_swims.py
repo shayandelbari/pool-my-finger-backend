@@ -256,13 +256,12 @@ def test_delete_is_204_twice(signed_in: Session):
 
 
 def test_a_planned_swim_can_be_logged_once(signed_in: Session):
-    slot_id = _slot(signed_in)
+    _slot(signed_in)
     start = NOW - timedelta(hours=2)
     signed_in.add(
         ScheduledSwim(
             id=PLANNED_ID,
             profile_id=USER_ID,
-            slot_id=slot_id,
             on_date=date(2026, 11, 30),
             starts_at=start,
             ends_at=start + timedelta(hours=1),

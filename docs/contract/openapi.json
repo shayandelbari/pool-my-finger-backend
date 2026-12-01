@@ -3233,9 +3233,13 @@
       },
       "PlanSeries": {
         "properties": {
-          "slot_id": {
-            "type": "integer",
-            "title": "Slot Id"
+          "slot_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Slot Ids"
           },
           "first_date": {
             "type": "string",
@@ -3255,7 +3259,7 @@
         },
         "type": "object",
         "required": [
-          "slot_id",
+          "slot_ids",
           "first_date",
           "start_time",
           "end_time"
@@ -3264,9 +3268,13 @@
       },
       "PlanSwim": {
         "properties": {
-          "slot_id": {
-            "type": "integer",
-            "title": "Slot Id"
+          "slot_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Slot Ids"
           },
           "starts_at": {
             "type": "string",
@@ -3281,7 +3289,7 @@
         },
         "type": "object",
         "required": [
-          "slot_id",
+          "slot_ids",
           "starts_at",
           "ends_at"
         ],
@@ -3294,9 +3302,12 @@
             "format": "uuid",
             "title": "Id"
           },
-          "slot_id": {
-            "type": "integer",
-            "title": "Slot Id"
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/SwimPart"
+            },
+            "type": "array",
+            "title": "Parts"
           },
           "pool_id": {
             "type": "integer",
@@ -3345,7 +3356,7 @@
         "type": "object",
         "required": [
           "id",
-          "slot_id",
+          "parts",
           "pool_id",
           "pool_name",
           "starts_at",
@@ -4019,7 +4030,8 @@
           "removed",
           "pool_closed",
           "partial_closure",
-          "changed"
+          "changed",
+          "shortened"
         ],
         "title": "ScheduleState"
       },
@@ -4579,6 +4591,33 @@
           "updated_at"
         ],
         "title": "SwimOut"
+      },
+      "SwimPart": {
+        "properties": {
+          "slot_id": {
+            "type": "integer",
+            "title": "Slot Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "audience": {
+            "type": "string",
+            "title": "Audience"
+          },
+          "schedule_status": {
+            "$ref": "#/components/schemas/ScheduleStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot_id",
+          "position",
+          "audience",
+          "schedule_status"
+        ],
+        "title": "SwimPart"
       },
       "SwimPatch": {
         "properties": {

@@ -11,10 +11,7 @@ class ScheduledSwimSeriesBase(SQLModel):
     profile_id: UUID = Field(
         foreign_key="profile.id", sa_type=sa.Uuid(as_uuid=True), ondelete="CASCADE", index=True
     )
-    # The weekly slot the swims repeat on. A slot a swim points at is never deleted.
-    slot_id: int = Field(
-        foreign_key="swim_slot.id", sa_type=sa.BigInteger, ondelete="RESTRICT", index=True
-    )
+    # The sessions it repeats live on scheduled_swim_series_part.
     first_date: date
     # The last date it repeats on: the slot's period end when the swim was planned.
     # None when the period has no end date yet.

@@ -261,15 +261,18 @@ def _apply(session: Session, user: AuthUser, change, now: datetime) -> None:
 
 
 def _event(session: Session, swim: ScheduledSwim, now: datetime) -> SwimEvent:
+    from app.plans.service import event_bounds
+
     shown = _show(session, swim, now)
+    starts_at, ends_at = event_bounds(session, swim, now)
     return swim_event(
         swim.id,
         pool_name=shown.pool_name,
         state=shown.schedule_status.state.value,
         message=shown.schedule_status.message,
         location=None,
-        starts_at=as_utc(swim.starts_at),
-        ends_at=as_utc(swim.ends_at),
+        starts_at=starts_at,
+        ends_at=ends_at,
     )
 
 

@@ -10,6 +10,28 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-30: a planned swim can cover more than one session
+
+Component: `db` · migration `c0a1user0018`.
+
+### `scheduled_swim_part` and `scheduled_swim_series_part` created (`c0a1user0018`)
+
+**What:** `scheduled_swim` loses `slot_id` and `group_id`. A new child table
+`scheduled_swim_part` has the swim, a position, the slot, copies of the profile and
+the Montréal date, and the swim group for that session. Primary key (swim, position).
+Unique (profile, slot, date). A foreign key (swim, profile, date) back to the swim,
+which gains unique (id, profile, date) for that. `scheduled_swim_series` loses
+`slot_id`. `scheduled_swim_series_part` has the series, a position, the slot, and a
+copy of the profile. RLS on, no policies. **Why:** one planned swim can cover
+back-to-back sessions at the same pool. The swim the user sees stays one row, so its
+calendar event, invites and log stay attached. The slot list is its own table so the
+database can still enforce one swim per user per session, and can refuse to delete a
+slot a swim points at. The 2026-11-29 `join_id` draft is dropped. **Effect:** every
+existing swim and series becomes one part at position 1. No row is deleted. A
+downgrade stops if any swim or series already has a second part.
+
+---
+
 ## 2026-11-30: review fixes to the user-owned tables
 
 Component: `db` · Migrations: `c0a1user0015`, `c0a1user0016`, `c0a1user0017` (one change

@@ -10,6 +10,7 @@ _PREFIX = {
     "pool_closed": "⚠️ Pool closed",
     "partial_closure": "⚠️ Partial closure",
     "changed": "⚠️ Hours changed",
+    "shortened": "⚠️ Swim shortened",
 }
 
 

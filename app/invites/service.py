@@ -9,12 +9,23 @@ from app.core.errors import APIError
 from app.core.tokens import AuthUser
 from app.invites import store
 from app.invites.wire import InviteFrom, InviteOut, InviteSwim
+from app.models.pool.swim_slot import SwimSlot
 from app.models.user.profile import Profile
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import InviteStatus, ScheduledSwimInvite
+from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.swim_buddy import BuddyStatus, SwimBuddy
 from app.models.user.swim_group import SwimGroup
-from app.plans.service import show_swim
+from app.plans import store as plans
+from app.plans.rules import as_utc
+from app.plans.service import (
+    copy_times,
+    discard_swim,
+    notify_shortened,
+    replace_parts,
+    show_swim,
+    split_running,
+)
 from app.plans.wire import PlannedSwim
 from app.profiles import store as profiles
 
@@ -62,30 +73,56 @@ def accept_invite(
     invite, swim = _for_invitee(session, invite_id, user.id)
     if invite.status == InviteStatus.DECLINED:
         raise APIError(404, "invite_no_longer_available", "That invite is no longer available.")
-    existing = store.swim_on(session, user.id, swim.slot_id, swim.on_date)
-    if invite.status == InviteStatus.ACCEPTED and existing is not None:
-        return 200, show_swim(session, existing, now)
-    group = _group(session, swim)
-    if existing is None:
+    running, dropped = split_running(session, swim, now)
+    if not running:
+        raise APIError(404, "invite_no_longer_available", "That invite is no longer available.")
+    owned = _owned_swims(session, user.id, running)
+    if invite.status == InviteStatus.ACCEPTED and owned:
+        return 200, show_swim(session, owned[0], now)
+    groups = _groups(session, running)
+    invited_start, invited_end = copy_times(swim, [slot for _part, slot in running])
+    if not owned:
         existing = ScheduledSwim(
             id=uuid4(),
             profile_id=user.id,
-            slot_id=swim.slot_id,
             on_date=swim.on_date,
-            starts_at=swim.starts_at,
-            ends_at=swim.ends_at,
+            starts_at=invited_start,
+            ends_at=invited_end,
             invited_from_id=swim.id,
-            group_id=group.id,
         )
         session.add(existing)
+        session.flush()
+        replace_parts(
+            session,
+            existing,
+            [part.slot_id for part, _slot in running],
+            {part.slot_id: groups[part.slot_id] for part, _slot in running},
+        )
         status = 201
     else:
-        existing.group_id = group.id
+        existing = owned[0]
+        starts = [as_utc(item.starts_at) for item in owned] + [invited_start]
+        ends = [as_utc(item.ends_at) for item in owned] + [invited_end]
+        union = _union(session, owned, running, groups)
+        for other in owned[1:]:
+            discard_swim(session, user, other, port=port, key=key, now=now)
+        session.flush()
+        existing.starts_at = min(starts)
+        existing.ends_at = max(ends)
+        existing.invited_from_id = swim.id
+        replace_parts(session, existing, [slot_id for slot_id, _group in union], dict(union))
         status = 200
-    swim.group_id = group.id
     invite.status = InviteStatus.ACCEPTED
     invite.responded_at = now
     session.flush()
+    if dropped:
+        notify_shortened(
+            session,
+            existing,
+            [slot for _part, slot in running],
+            [slot for _part, slot in dropped],
+            now,
+        )
     from app.plans.service import _write_event
 
     _write_event(session, user, existing, "upsert", port, key, now)
@@ -139,16 +176,80 @@ def _invitee(buddy: SwimBuddy, swim: ScheduledSwim) -> UUID | None:
 
 
 def _group(session: Session, swim: ScheduledSwim) -> SwimGroup:
-    # The inviter's own group, never "the" group of that session: people who don't
-    # know each other can swim in the same session in separate groups.
-    if swim.group_id is not None:
-        found = session.get(SwimGroup, swim.group_id)
+    """The inviter's group for the swim's first session.
+
+    People who don't know each other can swim in the same session in separate groups,
+    so this never looks up "the" group of that session.
+    """
+    parts = plans.parts_of(session, swim.id)
+    part = parts[0] if parts else None
+    if part is not None and part.group_id is not None:
+        found = session.get(SwimGroup, part.group_id)
         if found is not None:
             return found
-    group = SwimGroup(id=uuid4(), slot_id=swim.slot_id, on_date=swim.on_date)
+    if part is None:
+        raise APIError(404, "not_found", "That swim wasn't found.")
+    group = SwimGroup(id=uuid4(), slot_id=part.slot_id, on_date=part.on_date)
     session.add(group)
     session.flush()
+    part.group_id = group.id
+    session.flush()
     return group
+
+
+def _groups(session: Session, running: list[tuple[ScheduledSwimPart, SwimSlot]]) -> dict[int, UUID]:
+    groups: dict[int, UUID] = {}
+    for part, _slot in running:
+        if part.group_id is not None:
+            groups[part.slot_id] = part.group_id
+            continue
+        group = SwimGroup(id=uuid4(), slot_id=part.slot_id, on_date=part.on_date)
+        session.add(group)
+        session.flush()
+        part.group_id = group.id
+        groups[part.slot_id] = group.id
+    session.flush()
+    return groups
+
+
+def _owned_swims(
+    session: Session, profile_id: UUID, running: list[tuple[ScheduledSwimPart, SwimSlot]]
+) -> list[ScheduledSwim]:
+    found: list[ScheduledSwim] = []
+    seen: set[UUID] = set()
+    for part, _slot in running:
+        swim = store.swim_on(session, profile_id, part.slot_id, part.on_date)
+        if swim is None or swim.id in seen:
+            continue
+        seen.add(swim.id)
+        found.append(swim)
+    found.sort(key=lambda swim: (as_utc(swim.starts_at), str(swim.id)))
+    return found
+
+
+def _union(
+    session: Session,
+    owned: list[ScheduledSwim],
+    running: list[tuple[ScheduledSwimPart, SwimSlot]],
+    groups: dict[int, UUID],
+) -> list[tuple[int, UUID | None]]:
+    """Sessions of the invitee's swims plus the invited ones, ordered by start.
+
+    An invited session uses the inviter's group. A session only the invitee had
+    keeps the group it already had.
+    """
+    slots: dict[int, UUID | None] = {}
+    for swim in owned:
+        for part in plans.parts_of(session, swim.id):
+            slots.setdefault(part.slot_id, part.group_id)
+    for part, _slot in running:
+        slots[part.slot_id] = groups[part.slot_id]
+    order: list[tuple[object, int]] = []
+    for slot_id in slots:
+        slot = session.get(SwimSlot, slot_id)
+        order.append((slot.start_time if slot is not None else None, slot_id))
+    order.sort(key=lambda item: (item[0] is None, item[0], item[1]))
+    return [(slot_id, slots[slot_id]) for _start, slot_id in order]
 
 
 def _out(

@@ -38,6 +38,12 @@ CFLO_WEEKS = 30
 # A weekly series is created only this far ahead. The daily job that rolls it forward is later.
 SERIES_HORIZON_WEEKS = 12
 
+# Back-to-back sessions join when the next starts this many minutes after the previous ends.
+MAX_JOIN_GAP_MINUTES = 15
+
+# A City change writes swim_shortened only for swims that start within this many hours.
+SHORTEN_NOTICE_HOURS = 48
+
 # Google Calendar. A sync this soon after the last one does not ask Google again.
 CALENDAR_SYNC_MIN_SECONDS = 60
 # GET /me/calendar/busy refuses a window longer than this.

@@ -14,6 +14,7 @@ from app.main import app
 from app.models.user.profile import Profile
 from app.models.user.scheduled_swim import ScheduledSwim
 from app.models.user.scheduled_swim_invite import ScheduledSwimInvite
+from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.swim_group import SwimGroup
 from app.routers.invites import invite_now
 from app.routers.plans import plan_now
@@ -185,19 +186,29 @@ def test_two_inviters_at_one_session_get_separate_groups(signed_in: Session):
     # People who don't know each other can swim in the same session: groups follow the
     # inviter's own swim, never the session.
     start = datetime(2026, 11, 30, 17, tzinfo=NOW.tzinfo)
-    swims = [
-        ScheduledSwim(
+    slot_id = _slot_id(signed_in)
+    swims = []
+    for owner in (USER_ID, BEN_ID):
+        swim = ScheduledSwim(
             id=uuid4(),
             profile_id=owner,
-            slot_id=_slot_id(signed_in),
             on_date=date(2026, 11, 30),
             starts_at=start,
             ends_at=start + timedelta(hours=1),
         )
-        for owner in (USER_ID, BEN_ID)
-    ]
+        signed_in.add(swim)
+        signed_in.add(
+            ScheduledSwimPart(
+                scheduled_swim_id=swim.id,
+                position=1,
+                slot_id=slot_id,
+                profile_id=owner,
+                on_date=date(2026, 11, 30),
+            )
+        )
+        swims.append(swim)
+    signed_in.flush()
     first, second = (_group(signed_in, swim) for swim in swims)
-    swims[0].group_id = first.id
 
     assert first.id != second.id
     assert _group(signed_in, swims[0]).id == first.id

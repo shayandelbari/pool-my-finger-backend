@@ -18,7 +18,9 @@ from app.models.user.scheduled_swim_invite import (
     ScheduledSwimInvite,
     ScheduledSwimInvitePublic,
 )
+from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.scheduled_swim_series import ScheduledSwimSeries, ScheduledSwimSeriesPublic
+from app.models.user.scheduled_swim_series_part import ScheduledSwimSeriesPart
 from app.models.user.swim_buddy import BuddyStatus, SwimBuddy, SwimBuddyPublic
 from app.models.user.swim_group import SwimGroup
 from app.models.user.swim_session import SwimSession, SwimSessionPublic
@@ -45,8 +47,10 @@ __all__ = [
     "ScheduledSwim",
     "ScheduledSwimInvite",
     "ScheduledSwimInvitePublic",
+    "ScheduledSwimPart",
     "ScheduledSwimPublic",
     "ScheduledSwimSeries",
+    "ScheduledSwimSeriesPart",
     "ScheduledSwimSeriesPublic",
     "SwimBuddy",
     "SwimBuddyPublic",
