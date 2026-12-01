@@ -8,6 +8,7 @@ from app.core.errors import APIError
 from app.core.tokens import AuthUser
 from app.goals import store
 from app.goals.progress import goal_on, recompute_weeks
+from app.goals.target import week_target
 from app.goals.weeks import next_monday, week_start
 from app.goals.wire import CFloWeek, CurrentGoal, GoalIn, GoalOut, GoalWeek
 from app.models.user.goal import Goal, GoalType
@@ -24,6 +25,7 @@ def read_current(session: Session, user: AuthUser, *, now: datetime) -> CurrentG
         next_goal=_next(goals, week),
         week_start=week,
         value_achieved=_progress(session, profile.id, week, current),
+        week_target=week_target(current, week, profile.timezone),
     )
 
 
@@ -47,6 +49,9 @@ def save_goal(
         type=body.type,
         goal_value=body.goal_value,
         effective_at=effective,
+        # The same clock as effective_at: a goal set mid-week shortens that week's target
+        # by the day it was created (app/goals/target.py).
+        created_at=now,
     )
     session.add(row)
     session.flush()
@@ -70,6 +75,7 @@ def read_history(session: Session, user: AuthUser, *, weeks: int, now: datetime)
                 week_start=row.week_start,
                 goal=None if goal is None or goal.type is GoalType.NO_GOAL else _out(goal),
                 value_achieved=row.value_achieved,
+                week_target=week_target(goal, row.week_start, profile.timezone),
             )
         )
     return weeks_out

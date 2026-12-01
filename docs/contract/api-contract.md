@@ -59,9 +59,9 @@ Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three pub
 | `GET /me/planned-swims/invites` | token | — | 200 `[Invite]` sent to the user, still `invited` | — | notices |
 | `POST /me/planned-swims/invites/{id}/accept` | token | — | 201 `ScheduledSwim` (the user's own copy), or 200 with the swim they already had, now covering the union of the sessions and in the group | 404 `invite_no_longer_available` | notices |
 | `POST /me/planned-swims/invites/{id}/decline` | token | — | 204 | 404 `invite_no_longer_available` | notices |
-| `GET /me/goal` | token | — | 200 `{"goal": Goal \| null, "next_goal": Goal \| null, "week_start": date, "value_achieved": int}`: the goal in effect this week (null under no\_goal), the change saved for next Monday if any, and this week's progress from `cflo` (0 when there is no row yet) | — | now, Home's ring |
+| `GET /me/goal` | token | — | 200 `{"goal": Goal \| null, "next_goal": Goal \| null, "week_start": date, "value_achieved": int, "week_target": int \| null}`: the goal in effect this week (null under no\_goal), the change saved for next Monday if any, this week's progress from `cflo` (0 when there is no row yet), and this week's target (see "Week target") | — | now, Home's ring |
 | `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 201 `Goal`; 200 with the same goal when the same body is sent again | 422, 409 `id_conflict` | now |
-| `GET /me/goals` | token | `?weeks=12` | 200 `[GoalWeek]`, one per past week, from cflo, with `value_achieved` | — | H1 "Goal met N of the last 12 weeks" |
+| `GET /me/goals` | token | `?weeks=12` | 200 `[GoalWeek]`, one per past week, from cflo, with `value_achieved` and `week_target` | — | H1 "Goal met N of the last 12 weeks" |
 | `GET /me/cflo` | token | `?weeks=30` | 200 `[CFloWeek]`, oldest first | — | now |
 | `GET /me/buddies` | token | — | 200 `[SwimBuddy]` (no rows the user declined) | — | now |
 | `POST /me/buddies` | token | `{"username"}` | 201 `SwimBuddy` | buddy codes, section 3 | now |
@@ -189,7 +189,7 @@ Stroke        "front_crawl"|"backstroke"|"breaststroke"|"butterfly"|"kick"|"pull
 
 **Ids the app makes are never trusted (decided 26 Nov).** Every lookup is filtered by the signed-in user. A `PUT` with another user's swim id answers 404, so nobody learns that the id exists. Item ids only need to be unique within their swim; duplicates in one request answer 422.
 
-**A swim with no workout is allowed (decided 26 Nov).** It counts toward a swims-per-week goal and adds 0 m and 0 time.
+**A swim with no workout is allowed (decided 26 Nov).** It is saved and listed and adds 0 m and 0 time. **It doesn't count toward any goal** (changed 2026-12-01): it is under 15 minutes and 300 m (see "Which swims count" under Goals).
 
 **Size caps (decided 26 Nov).** At most 100 top-level items and 30 items per set; over that is 422. The caps live in `app/core/limits.py` with the other limits, plus a request body size limit.
 
@@ -222,7 +222,7 @@ Stroke        "front_crawl"|"backstroke"|"breaststroke"|"butterfly"|"kick"|"pull
 
 The backend answers 422 for: an exercise with neither distance nor duration; a set inside a set or with no exercise; any unknown or misplaced key inside the workout (such as `rest_after_seconds` inside a set); a number outside its limit; `started_at` in the future; both `pool_id` and `other_pool_name`. It answers 409 `planned_swim_already_logged` when `scheduled_swim_id` already has a log (the column is unique).
 
-**Totals are the backend's alone (decided 24 Nov).** The rule for a swim's meters and time, with "rest counts toward time", lives only in Python. Every swim comes back with read-only `total_meters` and `total_seconds`, and `cflo.value_achieved` sums the same columns. The app shows and adds up these numbers (Home's ring, My Swims' cards and graphs, personal bests) but never works them out from a workout, so the two sides can't disagree, and no shared test file is needed.
+**Totals are the backend's alone (decided 24 Nov).** The rule for a swim's meters and time, with "rest counts toward time", lives only in Python. Every swim comes back with read-only `total_meters` and `total_seconds`, and `cflo.value_achieved` sums the same columns over the swims that count (see "Which swims count" under Goals). The app shows and adds up these numbers (Home's ring, My Swims' cards and graphs, personal bests) but never works them out from a workout, so the two sides can't disagree, and no shared test file is needed.
 
 One screen needs totals before anything is saved: Log Workout's **Totals** card, while the swim is still a draft. `POST /me/swims/totals` takes a workout and returns `WorkoutTotals` without saving anything. The card calls it as the workout changes and shows "—" when the phone is offline. Swims saved offline show their totals once they've synced.
 
@@ -305,8 +305,12 @@ cflo   id uuid (made by the backend), profile_id uuid, week_start date, score in
 - **`cflo` holds the weekly results**: one row per user per week, with `goal_id` set to the goal in effect that week and `value_achieved` (null under `no_goal` or with no goal).
 - **A weekly job writes the rows** (decided 2026-11-27). At Monday 00:00 in each profile's time zone it makes the new week's row (`value_achieved` 0, the goal in effect), so a week with no activity counts as **missed**. **After two missed weeks in a row it stops writing rows** for that user, so an inactive user's score doesn't keep going down; a swim saved later makes that week's row again and the job resumes. Weeks without a row count as neither met nor missed. Open: whether the job also writes rows for users with no goal (only needed if the C.Flo score needs a row every week, D4); it changes no table or response.
 - `value_achieved` is recomputed whenever a swim in that week is saved, edited or deleted, as the backend already planned.
-- **"Goal met N of the last 12 weeks"** reads the `cflo` rows of the 12 **completed** weeks before the current `week_start` (decided 2026-11-27; the current week isn't over, so it is never counted as missed), joined to their goal: met when `value_achieved >= goal_value`. Weeks under `no_goal` count as neither met nor missed.
-- **Time goals compare in seconds** (decided 2026-11-27): a week is met when the week's `total_seconds >= goal_value × 60`. `value_achieved` for a time goal is stored as whole minutes rounded down, so the ring never shows "60 / 60" on a week that isn't met.
+- **Which swims count** (decided by Brett 2026-11-26; built 2026-12-01 in `app/swims/counting.py`, the one place the rule lives). Only these add to `value_achieved`, for every goal type, and C.Flo uses the same rule, so the ring and the score agree. A swim that doesn't count is still saved and listed; it adds nothing to the goal.
+  - A swim counts when it lasts at least 15 minutes **or** covers at least 300 m, from its `total_seconds` and `total_meters`. A swim with only a distance or only a time is judged on that one value.
+  - At most 2 swims count on one day, in the profile's time zone. A second one counts only when it starts at least 1 hour after the first counted swim ends (its start plus `total_seconds`). Swims are taken in start order.
+- **Week target** (decided by Brett 2026-12-01; `app/goals/target.py`). Each week has a target in the goal's unit, worked out when read, never stored: the goal's value, except in the week a goal starts mid-week. A goal applies at once when none is in effect (a first goal, or one set again after `no_goal`), so it can start on any day; that week's target is `goal_value × days left ÷ 7`, days left counting the day it was created (profile time zone) through Sunday, rounded half up to the goal sheet's step (1 swim, 100 m, 15 minutes) and never below one step. From the next Monday it is the full goal. A change always starts on a Monday, so it's never shortened. Example: 5 swims set on a Saturday gives 1 swim that week. Null with no goal. The ring, "Goal met N" and C.Flo all use it.
+- **"Goal met N of the last 12 weeks"** reads the `cflo` rows of the 12 **completed** weeks before the current `week_start` (decided 2026-11-27; the current week isn't over, so it is never counted as missed), joined to their goal: met when `value_achieved >= week_target`. Weeks under `no_goal` count as neither met nor missed.
+- **Time goals compare in seconds** (decided 2026-11-27): a week is met when the week's `total_seconds >= week_target × 60`. `value_achieved` for a time goal is stored as whole minutes rounded down, so the ring never shows "60 / 60" on a week that isn't met.
 - Reading never writes, and nothing is copied from week to week.
 
 **Two consequences to settle with it**
@@ -319,7 +323,7 @@ cflo   id uuid (made by the backend), profile_id uuid, week_start date, score in
 ```text
 Goal      id uuid (made by the app), type "frequency"|"distance_meters"|"time_mins"|"no_goal", goal_value int?,
           effective_at date (ro), created_at timestamp (ro)
-GoalWeek  week_start date, goal Goal?, value_achieved int?          GET /me/goals, from cflo
+GoalWeek  week_start date, goal Goal?, value_achieved int?, week_target int?   GET /me/goals, from cflo
 CFloWeek  week_start date, score int?
 ```
 
