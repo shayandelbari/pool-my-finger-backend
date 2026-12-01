@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Supabase puts "authenticated" in the aud claim of signed-in users' tokens.
     supabase_jwt_audience: str = "authenticated"
 
+    # Montréal clock for catalog days, "today", and the leaderboard week. One zone for
+    # everyone, set here rather than read from a profile (docs/contract/api-contract.md).
+    catalog_timezone: str = "America/Toronto"
+
     @property
     def auth_configured(self) -> bool:
         return bool(self.supabase_url)
@@ -59,6 +63,13 @@ class Settings(BaseSettings):
     llm_daily_requests: dict[str, int] = {"gemini-3.5-flash-lite": 200, "gemini-3.5-flash": 50}
     # Pause between model calls in a batch, to stay under the per-minute limit.
     llm_min_interval_seconds: float = 6.0
+
+    # Google Calendar. The client secret and the token key stay on the server.
+    # CALENDAR_TOKEN_KEY is a Fernet key (url-safe base64, 32 bytes). Leave it empty
+    # until a calendar connection is configured; access tokens are never stored.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: SecretStr = SecretStr("")
+    calendar_token_key: SecretStr = SecretStr("")
 
     def llm_api_key(self, budget: str) -> str:
         """The API key for a budget (e.g. "scraper"), or "" if it has none."""

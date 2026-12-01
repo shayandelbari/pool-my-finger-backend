@@ -1,12 +1,12 @@
 # PMF API contract
 
-**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Nothing is built yet beyond what each section says. No user-data route exists yet; only `GET /health/*` and `GET /me` are built.
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`), logged swims (`GET` / `PUT` / `DELETE /v1/me/swims`, `POST /v1/me/swims/totals`), goals (`GET` / `PUT /v1/me/goal`, `GET /v1/me/goals`, `GET /v1/me/cflo`), and Swim Buddies (`GET` / `POST /v1/me/buddies`, accept, decline, block, unblock, and `DELETE /v1/me/buddies/{id}`), and planned swims (`GET` / `PUT` / `PATCH` / `DELETE /v1/me/planned-swims`, `PUT /v1/me/planned-series/{uuid}`), and invites (`POST /v1/me/planned-swims/{id}/invites`, `GET /v1/me/planned-swims/invites`, accept, and decline), and notifications (`GET /v1/me/notifications`, `POST /v1/me/notifications/read`), and Google Calendar (`POST` / `GET` / `DELETE /v1/me/calendar/connection`, `GET /v1/me/calendar/busy`, `POST /v1/me/calendar/sync`, restore, and dismiss).
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
 
 - `domain-model.md`: the entities (the UML, as text).
 - `api-contract.md` (this file): the conventions, every route, and each route's request and response DTOs, with the rules a type can't express.
-- `openapi.json` (not yet): generated from the FastAPI code once the DTOs and route stubs exist; it will then be the exact reference for the shapes below.
+- `openapi.json`: generated from the FastAPI code, never hand-edited. It is the exact reference for the shapes below. A test fails when the file and the code disagree.
 
 The contract changes only through a pull request to the backend repo, reviewed by both sides. The iOS repo keeps no copy: its agents and people read this folder (in a checkout of this repo, or on GitHub).
 
@@ -28,12 +28,12 @@ These rules apply to every route. Rows marked **agreed** are what both repos do 
 | Errors | **One envelope for every error status** (decided 2026-11-27, in the spirit of RFC 9457): `{"code": "already_buddies", "detail": "You're already Swim Buddies.", "data": null, "fields": null}`. `code` drives the app's logic and **its own localized message**; `detail` is an English fallback for codes the app doesn't know yet. `data` holds machine-readable extras (e.g. `already_planned` sends the existing swim's id). FastAPI's validation errors are wrapped by one exception handler as `code: "validation_error"` with `fields: [{"path", "message"}]`. 429 sends `Retry-After`. | agreed (D6; envelope 2026-11-27) |
 | Catalog caching | `GET /pools` and `GET /pools/{id}` send an `ETag` (a version tag computed from the response, so it changes when an import changes the catalog or a new day enters the window; each URL has its own). The app sends it back as `If-None-Match`; the backend answers 304 with no body if nothing changed. | agreed (2026-11-26) |
 | Auth | `Authorization: Bearer <Supabase access token>` on every `/me` route; catalog and `/health` are public. | agreed |
-| Schemas | The backend's Pydantic models are the source of truth for every request and response shape (the workout's in `app/models/user/workout.py`). FastAPI's OpenAPI document is exported to `docs/contract/openapi.json`, and a test fails when the export no longer matches the models. This file keeps the readable examples and the rules a schema can't express, and points to `openapi.json` for exact types. The iOS app writes its `Codable` types against it (or generates them). No schema check in the database. | agreed (2026-11-26; export and test not built) |
+| Schemas | The backend's Pydantic models are the source of truth for every request and response shape (the workout's in `app/models/user/workout.py`). FastAPI's OpenAPI document is exported to `docs/contract/openapi.json`, and a test fails when the export no longer matches the models. This file keeps the readable examples and the rules a schema can't express, and points to `openapi.json` for exact types. The iOS app writes its `Codable` types against it (or generates them). No schema check in the database. | agreed (2026-11-26; export and test built for the routes that exist) |
 | Versioning | The API lives under `/v1`, and the app's `API_BASE_URL` ends in `/v1`. A released app can't be forced to update, so a breaking change later goes to `/v2` beside `/v1`. | agreed |
 
 ## 2. Endpoints
 
-Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
+Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three public catalog reads. "Now" means the app already calls the route against fixtures; "S5" means Plan a swim needs it, and since the tables for planned swims, series and invites now exist, those routes can be fixed now too. Paths sit under `/v1`.
 
 | Method and path | Auth | Request | Success | Errors | When |
 | --- | --- | --- | --- | --- | --- |
@@ -51,17 +51,16 @@ Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 | `DELETE /me/swims/{uuid}` | token | — | 204 | — | now |
 | `POST /me/swims/totals` | token | `Workout` | 200 `WorkoutTotals`; saves nothing | 422 | Log Workout's Totals card |
 | `GET /me/planned-swims` | token | `?from`, `?to`, `?cursor` | 200 page of `ScheduledSwim` | — | now |
-| `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`; 409 `already_planned`, `id_conflict` | S5 |
-| `PUT /me/planned-joins/{uuid}` (**proposed 2026-11-29, draft**) | token | `PlanJoinedSwim` | 201 `[ScheduledSwim]`, one per part, each with `join_id` = the uuid; 200 with the same rows when the same body is sent again | the same as above, plus 422 `parts_not_joined` | S5, a swim across back-to-back sessions |
-| `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date (one per part per date for a joined repeat, **proposed**); 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
+| `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`, `parts_not_joined`; 409 `already_planned`, `id_conflict` | S5 |
+| `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date; 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
 | `PATCH /me/planned-swims/{id}` | token | any of `starts_at`, `ends_at` | 200 `ScheduledSwim` | 422 | S5, H3 |
-| `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default), `future` (this date and every later one in its series) or `join` (every part of its joined swim, **proposed**) | 204 | — | H3, H5 |
+| `DELETE /me/planned-swims/{id}` | token | `?scope=this` (default) or `future` (this date and every later one in its series) | 204 | — | H3, H5 |
 | `POST /me/planned-swims/{id}/invites` | token | `{"swim_buddy_ids": [uuid]}` | 201 `[Invite]`; someone already invited to this swim gets the existing invite back | 404 `not_buddies` | H4 |
 | `GET /me/planned-swims/invites` | token | — | 200 `[Invite]` sent to the user, still `invited` | — | notices |
-| `POST /me/planned-swims/invites/{id}/accept` | token | — | 201 `ScheduledSwim` (the user's own copy), or 200 with the swim they had already planned for that session, now in the group | 404 `invite_no_longer_available` | notices |
+| `POST /me/planned-swims/invites/{id}/accept` | token | — | 201 `ScheduledSwim` (the user's own copy), or 200 with the swim they already had, now covering the union of the sessions and in the group | 404 `invite_no_longer_available` | notices |
 | `POST /me/planned-swims/invites/{id}/decline` | token | — | 204 | 404 `invite_no_longer_available` | notices |
 | `GET /me/goal` | token | — | 200 `{"goal": Goal \| null, "next_goal": Goal \| null, "week_start": date, "value_achieved": int}`: the goal in effect this week (null under no\_goal), the change saved for next Monday if any, and this week's progress from `cflo` (0 when there is no row yet) | — | now, Home's ring |
-| `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 200 `{"goal": Goal}` | 422 | now |
+| `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 201 `Goal`; 200 with the same goal when the same body is sent again | 422, 409 `id_conflict` | now |
 | `GET /me/goals` | token | `?weeks=12` | 200 `[GoalWeek]`, one per past week, from cflo, with `value_achieved` | — | H1 "Goal met N of the last 12 weeks" |
 | `GET /me/cflo` | token | `?weeks=30` | 200 `[CFloWeek]`, oldest first | — | now |
 | `GET /me/buddies` | token | — | 200 `[SwimBuddy]` (no rows the user declined) | — | now |
@@ -82,15 +81,9 @@ Phase 1 needs 39 routes. Only `GET /health/*` and `GET /me` exist. "Now" means t
 
 **Google Calendar is the backend's job** (decided 2026-11-29; the domain model's section 4 has the rules). The app connects once: it shows Google's consent screen with GoogleSignIn, gets a one-time server auth code, and sends it to `POST /me/calendar/connection`. From then on the backend writes every planned swim's event in the same request that plans, changes or cancels the swim, so the app never calls Google and the plan routes take no calendar field. `POST /me/calendar/sync` is called when the app opens; calls closer together than the limit in `limits.py` answer 204 without asking Google. Reconnecting with another Google account replaces the connection and makes a new PMF calendar.
 
-**Swims across back-to-back sessions** (**proposed 2026-11-29 by Brett, draft, not reviewed**; the domain model's section 3 has the rules). Some pools list a short gap between sessions (to set up lanes or change age groups) but stay open, so a swimmer may want 1:30–2:30 across Adults-Only 1:00–1:55 and All-Ages 2:10–3:00. Sessions at one pool on one date **join** when the next starts no more than 15 minutes after one ends (`MAX_JOIN_GAP_MINUTES` in `limits.py`). Such a swim is saved as one row per session, each inside its own slot, sharing a `join_id`:
-- `PUT /me/planned-joins/{uuid}` takes `PlanJoinedSwim` (two or more parts, ordered, same pool and Montréal date, each inside its slot, each gap 0–15 minutes; otherwise 422 `parts_not_joined`). Every part is checked like a single plan (`already_planned`, `slot_not_on_date` …), all in one transaction: all parts are created or none. The uuid becomes the rows' `join_id`; each row's id is derived from it (UUID version 5 of the join id and the slot id), so a retry makes the same ids.
-- `PlanSeries` may carry `parts` for a joined weekly repeat. On each date, the parts whose session runs are created with a `join_id` for that date (UUID version 5 of the series id and the date). **A date where one session doesn't run keeps the parts that do** (decided 2026-11-29 by Brett): it gets fewer rows, and the user gets a `joined_swim_shortened` notice for that date. When the City later cancels or removes one part's session, the same notice is written.
-- **Editing replaces.** `PlanSwim` and `PlanJoinedSwim` take an optional `replaces_swim_id`: the backend deletes that swim, and every part of its joined swim, in the same transaction before checking the new plan, so the sessions they share are free. Without it, extending a joined swim into a session it already holds would answer `already_planned`. A swim that isn't the user's answers 404, as usual.
-- `DELETE ?scope=join` cancels every part. A `PATCH` changes one part's times inside its slot and keeps the join.
-- **Calendar:** the parts share one event, from the first part's start to the last part's end (domain model, section 4).
-- **Invites cover the whole joined swim** (decided 2026-11-29 by Brett). `POST /me/planned-swims/{id}/invites` with the id of any part invites each buddy to the entire swim: one `Invite` per buddy, whose `swim` shows the first part's start and the last part's end. Accepting gives the invitee their own copy of every part, sharing a new `join_id` of theirs, each part in the swim group of its session; declining answers every part. A part whose session the invitee had already planned joins that swim instead of making a copy (the usual convergence rule). A part whose session no longer runs is skipped, like a shortened repeat week, and the invitee gets `joined_swim_shortened`. How the invite is stored (one row on the first part carrying the join, or one row per part shown as one) is the backend's call.
-- **Decided 2026-11-29 (Brett):** the gap is 15 minutes (one constant, `MAX_JOIN_GAP_MINUTES`). A `joined_swim_shortened` notice for a later City change follows the 48-hour rule of other schedule notices; swims further out show the part's status badge only.
-- Open for review: whether a joined repeat should also be offered for the series job's new rows.
+**A swim can cover back-to-back sessions** (decided 2026-11-30; replaces the `join_id` draft). `PlanSwim` and `PlanSeries` take `slot_ids`, one or more, in order. One id is an ordinary swim. Two or more must be the same pool and the same Montréal date, each next session starting 0 to 15 minutes after the previous one ends (`MAX_JOIN_GAP_MINUTES`). Otherwise 422 `parts_not_joined`. Overlapping sessions never join. Audiences may differ; each part comes back with its own audience. The start has to sit inside the first session and the end inside the last. `PATCH` changes only those overall times. There is no `join_id`, no `/me/planned-joins`, and no `scope=join`.
+
+On a weekly repeat, a date gets the sessions that run that day. A date missing one is a shortened swim and writes `swim_shortened`. The daily series job, when it exists, does the same. One invite covers the whole swim. Accepting copies every session that still runs; a session that doesn't is skipped and the invitee gets `swim_shortened`. If the invitee already planned some of those sessions, those swims merge into one: it keeps their earliest swim's id, covers the union of the sessions, and takes the earlier start and the later end. The others are deleted, with their calendar events. A City cancellation in the next 48 hours writes `swim_shortened` and leaves the part in place. The Google event stays one per swim and ends with the last session still running.
 
 **Impossible plans are refused** (decided 2026-11-26). One swim per user per session: a unique `(profile, slot, date)` answers 409 `already_planned` with the existing swim's id (a double tap or a second device). A date the slot doesn't run on (wrong weekday, outside its period) is 422 `slot_not_on_date`; a session the City already cancelled is 422 `session_cancelled`; a start in the past is 422 `starts_in_past`. Dates and times are compared in Montréal time. These checks are the backend's safety net: **the app never offers such a plan in the first place** (its date picker shows only dates the slot runs on, not cancelled, not past, and not already planned), so a user should never see these errors.
 
@@ -188,7 +181,7 @@ WorkoutTotals total_meters int, total_seconds int                               
 Stroke        "front_crawl"|"backstroke"|"breaststroke"|"butterfly"|"kick"|"pull"|"drill"|"mixed"
 ```
 
-`is_health_kit` has to be read-only: if the app could send `false`, it could unlock an Apple Health swim and the lock would mean nothing. The stored value wins; only the Phase 2 import sets it. Every workout item has a UUID the app makes, so a replace keeps each step's identity.
+`is_health_kit` has to be read-only: if the app could send `false`, it could unlock an Apple Health swim and the lock would mean nothing. The stored value wins; only the Phase 2 import sets it. **On an Apple Health swim every value read from Health is locked** (decided 2026-11-25): a changed `started_at` answers 409 `health_swim_locked`, and `total_meters` / `total_seconds` keep Health's figures whatever the workout adds up to. The pool, notes, workout (strokes and steps) and planned-swim link can be completed. Every workout item has a UUID the app makes, so a replace keeps each step's identity.
 
 **Input and output are separate models (decided 26 Nov).** The route takes `SwimSessionIn` and returns `SwimSessionOut`. `SwimSessionIn` has no read-only fields at all (`pool_name`, `is_health_kit`, the totals, `updated_at`), so the route can't copy them into the row by mistake. If the app sends one anyway, the backend **ignores it** rather than answering 422, so the app can send back the object it received. The same split applies to every DTO with read-only fields.
 
@@ -236,26 +229,20 @@ One screen needs totals before anything is saved: Log Workout's **Totals** card,
 ### Planned swims and invites
 
 ```text
-ScheduledSwim   id uuid (made by the app), slot_id int, pool_id int (ro), pool_name str (ro),
-                starts_at timestamp, ends_at timestamp (inside the slot's window),
+ScheduledSwim   id uuid (made by the app),
+                parts [{ slot_id int, position int, audience str, schedule_status }] (ro),
+                pool_id int (ro), pool_name str (ro),
+                starts_at timestamp, ends_at timestamp (start in the first session, end in the last),
                 series_id uuid? (ro),
                 swimming_with [{ swim_buddy_id uuid?, username str, display_name str? }] (ro),
-                schedule_status ScheduleStatus (ro),                                   ← new
-                calendar_state "none"|"pending"|"synced"|"removed_by_user"|"moved_by_user" (ro) ← new
-                join_id uuid? (ro; proposed: shared by the parts of a swim across sessions)
-ScheduleStatus  state "on"|"cancelled"|"removed"|"pool_closed"|"partial_closure"|"changed",
+                schedule_status ScheduleStatus (ro),
+                calendar_state "none"|"pending"|"synced"|"removed_by_user"|"moved_by_user" (ro)
+ScheduleStatus  state "on"|"cancelled"|"removed"|"pool_closed"|"partial_closure"|"changed"|"shortened",
                 message str? (the City's sentence), checked_at timestamp (last_verified_at)
-PlanSwim        slot_id int, starts_at timestamp, ends_at timestamp,                  ← new (PUT body)
-                replaces_swim_id uuid? (proposed: the swim this one replaces when editing)
-PlanJoinedSwim  parts [{ slot_id int, starts_at timestamp, ends_at timestamp }] (2+),   ← proposed
-                replaces_swim_id uuid?
-PlanSeries      slot_id int, first_date date, start_time time, end_time time,       ← new (PUT body)
-                parts [{ slot_id int, start_time time, end_time time }]? (proposed: a joined
-                repeat; the fields above then repeat the first part)
-Invite          id uuid, swim { pool_name, starts_at, ends_at }, from { username,       ← new
+PlanSwim        slot_ids [int] (1+), starts_at timestamp, ends_at timestamp
+PlanSeries      slot_ids [int] (1+), first_date date, start_time time, end_time time
+Invite          id uuid, swim { pool_name, starts_at, ends_at }, from { username,
                 display_name? }, status "invited"|"accepted"|"declined", created_at timestamp
-                (proposed: for a joined swim, swim spans the first part's start to the last
-                part's end, and swim.join_id uuid? is set; one invite covers every part)
 ```
 
 `schedule_status` is computed by the backend (both CLAUDE.md files say so), so the app shouldn't compute it a second time. `calendar_state` (2026-11-29) is `none` without a calendar connection, `pending` while a Google write waits for a retry, `synced` once Google has the event, and `removed_by_user` or `moved_by_user` after a sync found the user deleted or moved it, until they answer the notice. The Google event id isn't sent: only the backend uses it. In `swimming_with`, a person who isn't the user's buddy has `swim_buddy_id: null` and is known only by username, which `PATCH /me/profile` can change: fine for a label, not as a key.
@@ -271,6 +258,12 @@ Notification        id uuid, kind str, swim_id uuid?, on_date date?, message str
                     created_at timestamp, read_at timestamp?, resolved_at timestamp?
 ```
 
+Group notice kind (2026-11-30):
+
+| Kind | `data` | The app offers |
+| --- | --- | --- |
+| `swim_buddy_left` | `{"username", "display_name"}` | "Ana can't make it anymore." Information only (written already resolved): the user decides whether to go. Written for everyone still in a group when someone, the organizer included, cancels their swim or changes its time. |
+
 Calendar notice kinds (other kinds come with their features; the app ignores kinds it doesn't know):
 
 | Kind | `data` | The app offers |
@@ -279,11 +272,11 @@ Calendar notice kinds (other kinds come with their features; the app ignores kin
 | `calendar_event_moved` | `{"moved_to": {"starts_at", "ends_at"}}` | "This event was moved": Put it back (`…/calendar/restore`), Plan another swim (`DELETE /me/planned-swims/{id}`, then Plan a swim) |
 | `calendar_needs_reconnect` | — | Reconnect Google Calendar (P6) |
 
-Joined swim notice kind (**proposed 2026-11-29, draft**):
+Shortened swim notice kind (2026-11-30):
 
 | Kind | `data` | The app offers |
 | --- | --- | --- |
-| `joined_swim_shortened` | `{"join_id", "running": {"starts_at", "ends_at"}, "dropped": [{"slot_id", "starts_at", "ends_at"}]}` | "Your swim on Dec 15 is shorter: the 2:10 pm session doesn't run." Read only; no answer needed. Written when a joined repeat is created with a date missing a session, or an accepted invite skips a part; and when the City cancels or removes one part's session later, for swims in the next 48 hours like other schedule notices (decided 2026-11-29) |
+| `swim_shortened` | `{"running": [{"slot_id", "starts_at", "ends_at"}], "dropped": [{"slot_id", "starts_at", "ends_at"}]}` | "Your swim on Dec 15 is shorter: the 2:10 pm session doesn't run." Read only; no answer needed. One per swim. Written when a repeat date or an accepted invite is missing a session, and when the City later cancels or removes one session of a swim in the next 48 hours. |
 
 A notice that asks a question keeps `resolved_at: null` until the user answers through one of the routes it names; the backend then sets `resolved_at` itself. `POST /me/notifications/read` only sets `read_at`. Calendar notices are written for any future swim, with no 48-hour limit.
 
@@ -347,15 +340,15 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 **Swim Buddy rules (decided 2026-11-27)**
 
 - **Block works from any state**: a pending request, or an accepted buddy (removed first). `DELETE /me/buddies/{id}/block` unblocks.
-- **A block is never shown to the blocked person.** Their view of the row stays `pending_outgoing`, and a new request from them looks sent but never arrives. Only the person who blocked sees `blocked`.
+- **A block is never shown to the blocked person** (made exact 2026-11-30). If their own request was still waiting, it keeps showing as `pending_outgoing`. Otherwise (an accepted buddy, or the blocker's request to them) the row disappears for them, exactly as after a removal; a new request from them then answers 201 `pending_outgoing` and never arrives. Every answer they get is one they could get without a block. Only the person who blocked sees `blocked`.
 - **A request in the other direction accepts.** If B already asked A, A's `POST /me/buddies {"username": "b"}` accepts B's request and answers 200 with `accepted` (no more 409 `request_pending_from_them`).
 - **Removing or blocking withdraws pending invites** sent over that connection, in either direction (they answer `invite_no_longer_available`). Swims already accepted stay, and their people stay in the group.
-- **A declined request keeps showing to the sender as `pending_outgoing`** (confirmed), so nobody is told they were turned down.
+- **A declined request keeps showing to the sender as `pending_outgoing`** (confirmed), so nobody is told they were turned down. Asking again answers 409 `request_already_sent`, the same as for a request still waiting (decided 2026-11-30), so there is no separate after-a-decline limit: `asked_too_often` is gone. The person who declined can still ask them.
 - The pair is stored in a fixed order with explicit `requested_by` and `blocked_by` (section 7, row 6), so a new request never rewrites who asked or who blocked.
 
 ### Error codes
 
-**Generic codes**, which any route may return: `validation_error` (422, with `fields`), `not_found` (404: missing, removed, or owned by someone else), `unauthorized` (401: the app refreshes the token and retries once), `rate_limited` (429, `Retry-After`), `server_error` (500), `unavailable` (503). The specific codes below take their place where they exist.
+**Generic codes**, which any route may return: `validation_error` (422, with `fields`), `not_found` (404: missing, removed, or owned by someone else), `unauthorized` (401: the app refreshes the token and retries once), `payload_too_large` (413: a body over `REQUEST_BODY_MAX_BYTES` in `limits.py`, 256 KB, refused from its `Content-Length` before it is read), `rate_limited` (429, `Retry-After`), `server_error` (500), `unavailable` (503). The specific codes below take their place where they exist.
 
 **A shadow block shows in no error** (decided 2026-11-27): a blocked person gets exactly the answers any other sender would (`request_already_sent`, the same limits), never a code that exists only because of the block. A test compares the two.
 
@@ -370,11 +363,11 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 | `id_conflict` | 409 | any create-only `PUT`: the id exists with a different body |
 | `not_buddies` | 404 | `POST /me/planned-swims/{id}/invites` |
 | `invite_no_longer_available` | 404 | invite accept or decline |
-| `parts_not_joined` | 422 | `PUT /me/planned-joins/{uuid}` (proposed): fewer than two parts, more than one pool or date, a part outside its slot, or a gap over 15 minutes |
+| `parts_not_joined` | 422 | `PUT /me/planned-swims/{uuid}` and `PUT /me/planned-series/{uuid}`: the sessions are not the same pool and date, they overlap, or a gap is over 15 minutes |
 | `user_not_found` | 404 | `POST /me/buddies` |
 | `cannot_add_yourself` | 422 | `POST /me/buddies` |
 | `already_buddies` · `request_already_sent` | 409 | `POST /me/buddies` (a request to someone who already asked you accepts theirs instead) |
-| `daily_limit_reached` · `asked_too_often` | 429 | `POST /me/buddies` (the second is the after-a-decline limit the app's doc leaves unnamed) |
+| `daily_limit_reached` | 429 | `POST /me/buddies` |
 | `request_no_longer_available` | 404 | buddy accept, decline, block, remove, unblock |
 | `invalid_auth_code` | 422 | `POST /me/calendar/connection`: Google refused the code (expired or already used) |
 | `missing_scopes` | 422 | `POST /me/calendar/connection`: the user unticked a permission on Google's screen; `data: {"missing": [scope]}` |

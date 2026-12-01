@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -8,71 +8,59 @@ from sqlmodel import Field, SQLModel
 from app.models._columns import string_enum, utc_now
 
 
-class ScheduledSwimStatus(StrEnum):
-    """What the user did. The schedule status (cancelled by the City, slot removed, pool
-    closed) is computed from the catalog and never stored."""
+class CalendarState(StrEnum):
+    """Whether this swim's Google event matches the swim. The City's status is computed."""
 
-    PLANNED = "planned"
-    CANCELLED = "cancelled"
+    NONE = "none"
+    PENDING = "pending"
+    SYNCED = "synced"
+    REMOVED_BY_USER = "removed_by_user"
+    MOVED_BY_USER = "moved_by_user"
 
 
 class ScheduledSwimBase(SQLModel):
     profile_id: UUID = Field(
         foreign_key="profile.id", sa_type=sa.Uuid(as_uuid=True), ondelete="CASCADE", index=True
     )
-    # The slot it was planned from. The pool comes from the slot; no slot field is copied.
-    slot_id: int = Field(
-        foreign_key="swim_slot.id", sa_type=sa.BigInteger, ondelete="RESTRICT", index=True
-    )
+    # The Montréal calendar date. The sessions it covers live on scheduled_swim_part.
+    on_date: date
     starts_at: datetime
     ends_at: datetime
-    status: ScheduledSwimStatus = Field(
-        default=ScheduledSwimStatus.PLANNED, sa_type=string_enum(ScheduledSwimStatus)
-    )
-    # Minutes before the start for the reminder: 15, 60 or 120. None means no reminder.
-    reminder_minutes_before: int | None = Field(default=None, sa_type=sa.SmallInteger)
     google_event_id: str | None = Field(default=None, sa_type=sa.Text)
-    # Set when this date is part of a weekly repeat.
-    series_id: int | None = Field(
-        default=None,
-        foreign_key="scheduled_swim_series.id",
-        sa_type=sa.BigInteger,
-        ondelete="SET NULL",
-        index=True,
+    calendar_state: CalendarState = Field(
+        default=CalendarState.NONE, sa_type=string_enum(CalendarState)
     )
 
 
 class ScheduledSwim(ScheduledSwimBase, table=True):
-    """One planned swim on one date, owned by one profile (the in-app calendar).
+    """One planned swim on one date, owned by one profile.
 
-    Buddies: each person has their own row. Accepting an invite creates the invitee's
-    copy, with `invited_from_id` pointing at the swim the invite came from and
-    `group_root_id` at the first organizer's swim, so everyone in the group can invite
-    their own buddies and "swimming with" is every swim that shares the root.
-    The organizer's own swim has `group_root_id` NULL.
+    Cancelling deletes the row. The sessions it covers are scheduled_swim_part rows.
+    invited_from_id is the swim the invite came from. Groups live on the parts.
     """
 
     __tablename__ = "scheduled_swim"
     __table_args__ = (
         sa.CheckConstraint("ends_at > starts_at", name="ck_scheduled_swim_ends_after_start"),
-        sa.CheckConstraint(
-            "reminder_minutes_before IS NULL OR reminder_minutes_before > 0",
-            name="ck_scheduled_swim_reminder_positive",
+        # Lets a log's (profile_id, scheduled_swim_id) reference this user's swim.
+        sa.UniqueConstraint("profile_id", "id", name="uq_scheduled_swim_profile"),
+        # Lets a part's (swim, profile, date) reference this row and no other.
+        sa.UniqueConstraint("id", "profile_id", "on_date", name="uq_scheduled_swim_identity"),
+        sa.ForeignKeyConstraint(
+            ["profile_id", "series_id"],
+            ["scheduled_swim_series.profile_id", "scheduled_swim_series.id"],
+            name="fk_scheduled_swim_series_same_user",
+            # NO ACTION, not RESTRICT, so deleting a profile can cascade to both tables.
         ),
+        sa.Index("ix_scheduled_swim_profile_starts", "profile_id", "starts_at"),
     )
 
-    id: int | None = Field(default=None, primary_key=True, sa_type=sa.BigInteger)
-    invited_from_id: int | None = Field(
+    id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
+    series_id: UUID | None = Field(default=None, sa_type=sa.Uuid(as_uuid=True), index=True)
+    invited_from_id: UUID | None = Field(
         default=None,
         foreign_key="scheduled_swim.id",
-        sa_type=sa.BigInteger,
-        ondelete="SET NULL",
-        index=True,
-    )
-    group_root_id: int | None = Field(
-        default=None,
-        foreign_key="scheduled_swim.id",
-        sa_type=sa.BigInteger,
+        sa_type=sa.Uuid(as_uuid=True),
         ondelete="SET NULL",
         index=True,
     )
@@ -80,7 +68,7 @@ class ScheduledSwim(ScheduledSwimBase, table=True):
 
 
 class ScheduledSwimPublic(ScheduledSwimBase):
-    id: int
-    invited_from_id: int | None
-    group_root_id: int | None
+    id: UUID
+    series_id: UUID | None
+    invited_from_id: UUID | None
     created_at: datetime

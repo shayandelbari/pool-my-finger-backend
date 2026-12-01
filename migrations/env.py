@@ -44,16 +44,14 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-# Indexes that exist only in migrations, because the models can't declare them (SQLite in
-# the tests has no least/greatest). Without this, autogenerate would drop them.
-# Remove `uq_swim_buddy_pair` with the fixed-order buddy pair change (decided 2026-11-27).
-MIGRATION_ONLY_INDEXES = {"uq_swim_buddy_pair"}
-
-
+# Indexes and tables this backend does not own. `auth.users` is Supabase's; the model
+# keeps a one-column stub so the profile foreign key can resolve.
 def include_object(
     obj: object, name: str | None, type_: str, reflected: bool, compare_to: object
 ) -> bool:
-    return not (type_ == "index" and name in MIGRATION_ONLY_INDEXES)
+    if type_ == "table" and name == "users" and getattr(obj, "schema", None) == "auth":
+        return False
+    return True
 
 
 def run_migrations_online() -> None:

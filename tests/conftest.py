@@ -36,7 +36,14 @@ def session() -> Iterator[Session]:
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
-    sa.event.listen(engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON"))
+
+    def _prepare_sqlite(dbapi_connection, _connection_record) -> None:
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+        # profile.id references auth.users. Supabase owns that table; attaching the
+        # schema lets SQLite create the foreign key. The listener runs once per connection.
+        dbapi_connection.execute("ATTACH DATABASE ':memory:' AS auth")
+
+    sa.event.listen(engine, "connect", _prepare_sqlite)
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         yield session

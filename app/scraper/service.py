@@ -45,7 +45,13 @@ def run_import(session: Session, *, force: Collection[str] = ()) -> ImportReport
 
     `force` names pools to import even though their timetable shrank a lot.
     """
-    return importing.import_pending(session, force=force)
+    report = importing.import_pending(session, force=force)
+    # A City change can shorten a swim that spans sessions. The notice is the API's.
+    from app.models._columns import utc_now
+    from app.plans.service import note_shortened_after_import
+
+    note_shortened_after_import(session, utc_now())
+    return report
 
 
 def scraper_health(session: Session, seed_file: SeedFile | None = None) -> ScraperHealth:

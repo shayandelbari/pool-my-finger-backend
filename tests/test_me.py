@@ -26,7 +26,7 @@ def bearer(token: str) -> dict[str, str]:
 
 
 def test_me_returns_the_signed_in_user(keys: FakeKeySource):
-    response = client.get("/me", headers=bearer(make_token(private_key)))
+    response = client.get("/v1/me", headers=bearer(make_token(private_key)))
 
     assert response.status_code == 200
     assert response.json() == {
@@ -37,30 +37,41 @@ def test_me_returns_the_signed_in_user(keys: FakeKeySource):
 
 
 def test_me_without_a_token_is_401(keys: FakeKeySource):
-    response = client.get("/me")
+    response = client.get("/v1/me")
 
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json() == {
+        "code": "unauthorized",
+        "detail": "Not signed in",
+        "data": None,
+        "fields": None,
+    }
 
 
 def test_me_with_a_basic_auth_header_is_401(keys: FakeKeySource):
-    response = client.get("/me", headers={"Authorization": "Basic dXNlcjpwYXNz"})
+    response = client.get("/v1/me", headers={"Authorization": "Basic dXNlcjpwYXNz"})
 
     assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 def test_me_with_an_invalid_token_is_401(keys: FakeKeySource):
     forged = make_token(new_private_key())
 
-    response = client.get("/me", headers=bearer(forged))
+    response = client.get("/v1/me", headers=bearer(forged))
 
     assert response.status_code == 401
     assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json()["code"] == "unauthorized"
 
 
 def test_me_is_503_when_the_keys_cant_be_fetched(keys: FakeKeySource):
     keys.error = jwt.PyJWKClientConnectionError("Fail to fetch data from the url")
 
-    response = client.get("/me", headers=bearer(make_token(private_key)))
+    response = client.get("/v1/me", headers=bearer(make_token(private_key)))
 
     assert response.status_code == 503
+    assert response.json()["code"] == "unavailable"
+    assert response.json()["data"] is None
+    assert response.json()["fields"] is None

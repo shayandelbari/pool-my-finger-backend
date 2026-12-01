@@ -12,13 +12,14 @@ and DTOs) and, later, `openapi.json`.
   the table each one maps to is listed with it. `docs/model-changes.md` has the reasoning
   for every table change.
 - **Decided, not built** marks a design the team agreed on whose migration isn't written
-  yet (the goal redesign of 2026-11-24; UUID ids for user-owned rows, 2026-11-25).
+  yet. The user-owned tables below are built as of 2026-11-30. Joined swims are still a
+  draft.
 - **Ids:** catalog rows are integers; every user-owned row is a UUID, made by whoever
   creates it (the app or the backend). Decided 2026-11-25, replacing the 2026-11-23
-  integers; the migration isn't written yet.
+  integers. Built 2026-11-30.
 - Changes go through a pull request to the backend repo; the iOS repo keeps no copy and
   reads this folder.
-- Last updated 2026-11-29 (see "Decisions" at the end). **Reviewed** with the rest of the
+- Last updated 2026-11-30 (see "Decisions" at the end). **Reviewed** with the rest of the
   contract (2026-11-27); open items are under "Open (TBD)".
 
 Status: **built** (a table exists), **planned** (Phase 1, no table yet),
@@ -83,23 +84,27 @@ classDiagram
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| Profile | `profile` | built | id (Supabase Auth user id; FK to `auth.users`, on delete cascade, decided 2026-11-27), username (unique ignoring case), displayName?, timezone, homeRegion? |
-| UserSchedule | `user_schedule` | built; **to be dropped** (2026-11-27) | nothing points at it since 2026-11-23 (planned swims belong to the profile) |
-| ScheduledSwim | `scheduled_swim` | built; **changes decided, not built** | id (UUID made by the app, or derived from the series id and the date), profile, slot (FK to `swim_slot`), onDate (Montréal date, new), startsAt, endsAt, googleEventId? (written by the backend only, 2026-11-29), calendarState (none / pending / synced / removed_by_user / moved_by_user; new, 2026-11-29), series?, invitedFrom?, group? (new, replaces groupRoot), joinId? (**proposed 2026-11-29, draft**: shared by the parts of a swim across back-to-back sessions); unique (profile, slot, onDate); `status` dropped (cancelling deletes the row); `reminderMinutesBefore` dropped (2026-11-29: no swim reminders) |
-| ScheduledSwimSeries | `scheduled_swim_series` | built | id (UUID made by the app), profile, slot, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date) |
-| SwimGroup | `swim_group` | **decided, not built** | id (UUID made by the backend), slot, onDate; the people swimming together, each through their own ScheduledSwim |
-| SwimBuddy | `swim_buddy` | built; **changes decided, not built** | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
-| ScheduledSwimInvite (was SwimInvite) | `scheduled_swim_invite` | built | swim (the inviter's own ScheduledSwim), swimBuddy (the connection to the invitee), status (invited / accepted / declined), createdAt, respondedAt?; unique (swim, swimBuddy), new |
-| Notification | `notification` | planned (Phase 1: the calendar needs it, 2026-11-29) | id (UUID made by the backend), profile, kind, swim?, onDate?, message, cityText?, checkedAt?, data? (JSON, by kind; new), createdAt, readAt?, resolvedAt? (new); at most one unresolved notice per (swim, kind) |
+| Profile | `profile` | built | id (Supabase Auth user id; FK to `auth.users`, on delete cascade), username (unique ignoring case), displayName?, timezone, homeRegion? |
+| UserSchedule | `user_schedule` | **dropped** (2026-11-30) | nothing pointed at it; planned swims belong to the profile |
+| ScheduledSwim | `scheduled_swim` | built | id (UUID made by the app, or derived from the series id and the date), profile, onDate (Montréal date), startsAt, endsAt (the whole swim), googleEventId? (written by the backend only), calendarState (none / pending / synced / removed_by_user / moved_by_user), series?, invitedFrom?; unique (profile, id) and (id, profile, onDate); `slot`, `group`, `status` and `reminderMinutesBefore` are not columns |
+| ScheduledSwimPart | `scheduled_swim_part` | built | swim, position (1, 2, …), slot (FK to `swim_slot`, RESTRICT), profile and onDate (copies, so the part cannot disagree with its swim), group?; primary key (swim, position); unique (profile, slot, onDate) |
+| ScheduledSwimSeries | `scheduled_swim_series` | built | id (UUID made by the app), profile, firstDate, lastDate? (a weekly repeat; one ScheduledSwim per date); unique (profile, id). The sessions it repeats are parts, not a slot column |
+| ScheduledSwimSeriesPart | `scheduled_swim_series_part` | built | series, position, slot (FK to `swim_slot`, RESTRICT), profile (a copy); primary key (series, position) |
+| SwimGroup | `swim_group` | built | id (UUID made by the backend), slot, onDate; the people swimming together in that session, each through a ScheduledSwimPart |
+| SwimBuddy | `swim_buddy` | built | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
+| ScheduledSwimInvite (was SwimInvite) | `scheduled_swim_invite` | built | id (UUID made by the backend), swim (the inviter's own ScheduledSwim), swimBuddy (the connection to the invitee), status (invited / accepted / declined), createdAt, respondedAt?; unique (swim, swimBuddy) |
+| Notification | `notification` | built | id (UUID made by the backend), profile, kind, swim?, onDate?, message, cityText?, checkedAt?, data? (JSON, by kind), createdAt, readAt?, resolvedAt?; at most one unresolved notice per (swim, kind) |
 
 ```mermaid
 classDiagram
   Profile "1" *-- "0..*" ScheduledSwim : plans
   Profile "1" *-- "0..*" ScheduledSwimSeries : repeats
   ScheduledSwimSeries "0..1" -- "1..*" ScheduledSwim : one per date
-  SwimSlot "1" -- "0..*" ScheduledSwim : commits
+  ScheduledSwim "1" *-- "1..*" ScheduledSwimPart : covers
+  ScheduledSwimSeries "1" *-- "1..*" ScheduledSwimSeriesPart : repeats
+  SwimSlot "1" -- "0..*" ScheduledSwimPart : commits
   ScheduledSwim "0..1" -- "0..*" ScheduledSwim : invitedFrom
-  SwimGroup "0..1" o-- "2..*" ScheduledSwim : swimming together
+  SwimGroup "0..1" o-- "1..*" ScheduledSwimPart : swimming together
   SwimSlot "1" -- "0..*" SwimGroup : on one date
   Profile "1" -- "0..*" SwimBuddy : requester or addressee
   ScheduledSwim "1" *-- "0..*" ScheduledSwimInvite : invites
@@ -132,24 +137,19 @@ classDiagram
   date only), no longer on the schedule (slot removed), pool closed, or partial closure.
   One pure function computes it from the catalog, and the same function builds the
   catalog's dated days (2026-11-26), so the two can't disagree. Only notifications are
-  written. Statuses: on, cancelled, removed, pool closed, partial closure, changed.
+  written. Statuses: on, cancelled, removed, pool closed, partial closure, changed,
+  and shortened (some of a swim's sessions still run and others don't).
 - **One swim per user per session** (2026-11-26): unique (profile, slot, onDate). The
   backend refuses plans that can't happen (wrong day, cancelled, past); the app never
   offers them.
-- **A swim can run across back-to-back sessions** (**proposed 2026-11-29, draft, not
-  reviewed**). Sessions at one pool on one date join up when the next starts no more than
-  15 minutes after one ends (pools list a short gap to set up lanes or change age groups,
-  but stay open). Such a swim is one ScheduledSwim per session, each inside its own slot,
-  sharing a `joinId`; the per-session rules (one swim per user per session, a status per
-  session) are unchanged. The app shows the parts as one swim. Changing or cancelling it
-  acts on every part (`replaces_swim_id`, `scope=join`). A weekly repeat across sessions
-  keeps, on a date where one session doesn't run, the parts that do, and the user gets a
-  `joined_swim_shortened` notice; a session the City cancels later does the same, for swims
-  in the next 48 hours like other schedule notices (decided 2026-11-29; 15 minutes confirmed
-  the same day). Each
-  person's join is their own. **An invite to a joined swim covers every part** (decided
-  2026-11-29): accepting gives the invitee their own copy of each part (their own
-  `joinId`), each in its session's SwimGroup; declining answers every part.
+- **A swim can cover back-to-back sessions** (decided 2026-11-30; replaces the
+  `join_id` draft). One ScheduledSwim, one or more ScheduledSwimPart rows. Sessions at
+  one pool on one date join when the next starts 0 to 15 minutes after the previous
+  ends. The swim stores the overall start and end. Each part's status is computed, and
+  the swim's status is the most serious of those, or `shortened` when some sessions
+  still run and others don't. A part the City cancels is kept, so the swim shrinks to
+  the sessions still running. The calendar event, the invites and the log stay on the
+  swim. "Swimming with" is everyone in any of its parts' groups.
 - **SwimBuddy is the two-person connection**, added by exact username and accepted by the
   other person, with a daily request limit. It matches the iOS app's `SwimBuddy`.
 - **Planned swims belong to the profile** (2026-11-23). A weekly repeat is a
@@ -177,12 +177,12 @@ classDiagram
   (`resolvedAt` empty) until the user answers through one of the routes it points to; the
   backend then resolves it. Reading a notice doesn't answer it.
 
-## 4. Calendar (Phase 1; decided 2026-11-29, not built)
+## 4. Calendar (Phase 1; decided 2026-11-29, built 2026-11-30)
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| CalendarConnection | `calendar_connection` | planned | profile (primary key; FK, on delete cascade), googleAccountEmail, googleSubject (Google's `sub`), calendarId (the dedicated "Pool My Finger" calendar), refreshTokenEncrypted, grantedScopes, syncToken?, lastSyncedAt?, status (active / needs_reconnect), connectedAt, updatedAt |
-| CalendarOutbox | `calendar_outbox` | planned | id (UUID made by the backend), profile, swimId (no FK: a delete outlives the swim), eventId, action (upsert / delete), attempts, nextAttemptAt, lastError?, createdAt |
+| CalendarConnection | `calendar_connection` | built | profile (primary key; FK, on delete cascade), googleAccountEmail, googleSubject (Google's `sub`), calendarId (the dedicated "Pool My Finger" calendar), refreshTokenEncrypted, grantedScopes, syncToken?, lastSyncedAt?, status (active / needs_reconnect), connectedAt, updatedAt |
+| CalendarOutbox | `calendar_outbox` | built | id (UUID made by the backend), profile, swimId (no FK: a delete outlives the swim), eventId, action (upsert / delete), attempts, nextAttemptAt, lastError?, createdAt |
 | GoogleCalendarPort | — | interface | createCalendar(), deleteCalendar(id), upsertEvent(event), deleteEvent(id), listChanges(syncToken), freeBusy(from, to) |
 | SwimEvent | — | derived | the Google event built from a ScheduledSwim and its schedule status: id, title, start, end, location, description, `pmf_swim_id` |
 | BusyInterval | — | value | start, end |
@@ -212,10 +212,9 @@ classDiagram
   hand, made by a series or by the daily series job, or the copy made when an invite is
   accepted. There's no per-swim toggle. Connecting adds the user's future planned swims.
 - **One event per ScheduledSwim**: a series' dates are separate events, with no repeat
-  rule, so one date can be cancelled or marked alone. **Proposed 2026-11-29 (draft):** the
-  parts of a joined swim share one event, from the first part's start to the last part's
-  end, with its id made from the `joinId`; the event's title is marked when any part's
-  status isn't `on`, and its times shrink to the parts still running. The event id is the swim's UUID
+  rule, so one date can be cancelled or marked alone. A swim that covers several sessions
+  is still one event. It runs from the overall start to the end of the last session still
+  running, and its title is marked when the swim's status isn't `on`. The event id is the swim's UUID
   without hyphens (Google event ids allow 0–9 and a–v), so a retried write can't make a
   duplicate. `googleEventId` keeps the id in use, in case a restored event needs a new one.
   Every event carries `extendedProperties.private.pmf_swim_id`.
@@ -268,10 +267,10 @@ Follows the app's decisions of 2026-11-21 (Brett): the iOS `SwimSession` model a
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| SwimSession | `swim_session` | built; **workout as JSONB decided, not built** | id (UUID made by the app), profile, startedAt (not in the future), pool? **or** otherPoolName? (or neither), poolLengthMeters (25 default, not shown), notes?, isHealthKit, scheduledSwim? (the planned swim it logs, at most one log each), workout (JSONB, format in `api-contract.md`), totalMeters, totalSeconds (computed by the backend on save) |
-| ~~SwimExercise, SwimSet, SwimSetRest~~ | `swim_exercise`, `swim_set`, `swim_set_rest` | built; **to be dropped** | replaced by `swim_session.workout`: exercises, rests and sets are objects in the JSON, not rows |
-| Goal | `goal` | built; **redesign decided, not built** | profile, type (frequency / distance_meters / time_mins / no_goal), goalValue? (null only for no_goal), effectiveAt (the week it applies from: next Monday, or this week for a first goal), createdAt; one row per change, never updated |
-| CFlo | `cflo` | built; **redesign decided, not built** | profile, weekStart, score?, goal? (the goal in effect that week), valueAchieved? (in that goal's unit; time goals in whole minutes rounded down); one per week, written by a weekly job (0 = missed) that stops after two missed weeks in a row |
+| SwimSession | `swim_session` | built | id (UUID made by the app), profile, startedAt (not in the future), pool? **or** otherPoolName? (or neither), poolLengthMeters (25 default, not shown), notes?, isHealthKit, scheduledSwim? (the planned swim it logs, at most one log each; same user), workout (JSONB, format in `api-contract.md`), totalMeters, totalSeconds (computed by the backend on save) |
+| ~~SwimExercise, SwimSet, SwimSetRest~~ | `swim_exercise`, `swim_set`, `swim_set_rest` | **dropped** (2026-11-30) | replaced by `swim_session.workout`: exercises, rests and sets are objects in the JSON, not rows |
+| Goal | `goal` | built | id (UUID), profile, type (frequency / distance_meters / time_mins / no_goal), goalValue? (null only for no_goal), effectiveAt (the week it applies from: next Monday, or this week for a first goal), createdAt; one row per change, never updated |
+| CFlo | `cflo` | built | id (UUID), profile, weekStart, score? (null until calculated), goal? (the goal in effect that week), valueAchieved? (in that goal's unit; time goals in whole minutes rounded down); one per week. The formula is still open |
 | ProgressSummary | — | derived | rangeStart, rangeEnd, sessionCount, totalDistanceMeters, totalDurationSeconds |
 
 ```mermaid
@@ -348,20 +347,33 @@ classDiagram
 ## Open (TBD)
 
 - **How C.Flo is calculated**: by the backend (2026-11-27), as a step of the weekly job or
-  on request; the formula is open. Only the weekly score is stored.
-- **Notification, CalendarConnection, CalendarOutbox**: designed (2026-11-29), no tables
-  yet.
+  on request; the formula is open. Only the weekly score is stored. `cflo.score` is
+  nullable until that exists.
 
 ## Decisions
 
-- 2026-11-29 (Brett, **proposed, draft, not reviewed**): a swim can run across back-to-back
-  sessions at one pool, joined when the next starts within 15 minutes of one ending. One
-  ScheduledSwim per session with a shared `joinId`; one calendar event per joined swim; a
-  date where one session doesn't run keeps the others and sends `joined_swim_shortened`.
-  Inviting a buddy to a joined swim invites them to the whole swim (every part).
-  New routes and fields in `api-contract.md` (`PUT /me/planned-joins/{uuid}`, `parts` on a
-  series, `replaces_swim_id`, `scope=join`). Needs a migration when accepted (`join_id` on
-  `scheduled_swim`).
+- 2026-11-30: a planned swim can cover back-to-back sessions. The swim stays one row;
+  `scheduled_swim_part` lists its sessions and `scheduled_swim_series_part` lists a
+  repeat's. This replaces the `join_id` draft: no `join_id`, no
+  `PUT /me/planned-joins`, no `scope=join`. Migration `c0a1user0018`.
+
+- 2026-11-30 (Shayan, review of the routes): leaving a group (cancelling, or changing
+  your own time) notifies the others with a `swim_buddy_left` notice, and a group down to
+  one person ends. Rest with nothing after it in the swim doesn't count toward time. A
+  declined request answers like one still waiting, so the after-a-decline limit is
+  dropped; a blocked person who wasn't waiting on their own request no longer sees the
+  row. An Apple Health swim keeps its start, distance and time; the rest can be edited.
+
+- 2026-11-30 (review of the built tables): a session can have any number of swim groups;
+  foreign keys between two tables that both cascade from `profile` use `NO ACTION`, so
+  deleting an account can't fail on the order of the cascade; every enum column has a
+  CHECK. Migrations `c0a1user0015` to `c0a1user0017`.
+
+- 2026-11-30: the user-owned tables match the agreed columns. Migrations `c0a1user0001`
+  through `c0a1user0013`. Joined swims (`joinId`) stay a draft and are not in the tables.
+  The C.Flo formula is still open; `score` is nullable and nothing computes it.
+- 2026-11-29 (Brett, draft, **replaced 2026-11-30**): a swim across sessions was one row
+  per session sharing a `joinId`. The team dropped that. See the 2026-11-30 decision.
 - 2026-11-29 (Shayan): swim reminders are dropped, since the app has no push notifications.
   `reminderMinutesBefore` leaves `ScheduledSwim` and the plan bodies; the built column
   `reminder_minutes_before` is dropped in a migration (not written yet). Users who connect

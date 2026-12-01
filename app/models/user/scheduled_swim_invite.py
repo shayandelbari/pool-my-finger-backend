@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
 import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
@@ -15,22 +16,25 @@ class InviteStatus(StrEnum):
 
 class ScheduledSwimInviteBase(SQLModel):
     # The inviter's own swim: anyone in a group invites from their copy.
-    scheduled_swim_id: int = Field(
-        foreign_key="scheduled_swim.id", sa_type=sa.BigInteger, ondelete="CASCADE", index=True
+    scheduled_swim_id: UUID = Field(
+        foreign_key="scheduled_swim.id",
+        sa_type=sa.Uuid(as_uuid=True),
+        ondelete="CASCADE",
+        index=True,
     )
-    # The connection to the invitee. Only accepted buddies can be invited (checked by the
-    # API); removing the connection removes its open invites.
-    swim_buddy_id: int = Field(
-        foreign_key="swim_buddy.id", sa_type=sa.BigInteger, ondelete="CASCADE", index=True
+    # The connection to the invitee. Removing the connection removes its open invites.
+    swim_buddy_id: UUID = Field(
+        foreign_key="swim_buddy.id", sa_type=sa.Uuid(as_uuid=True), ondelete="CASCADE", index=True
     )
     status: InviteStatus = Field(default=InviteStatus.INVITED, sa_type=string_enum(InviteStatus))
 
 
 class ScheduledSwimInvite(ScheduledSwimInviteBase, table=True):
-    """An invite to one planned swim, sent to one Swim Buddy.
+    """An invite to one planned swim, sent over one Swim Buddy connection.
 
-    The invitee is the other profile on the connection. Accepting gives them their own
-    `scheduled_swim`. Any number of buddies can be invited; the app may set a limit.
+    The id is a UUID the backend creates. The invitee is the other profile on the
+    connection. Accepting gives them their own scheduled_swim, or joins the one they
+    had already planned.
     """
 
     __tablename__ = "scheduled_swim_invite"
@@ -40,12 +44,12 @@ class ScheduledSwimInvite(ScheduledSwimInviteBase, table=True):
         ),
     )
 
-    id: int | None = Field(default=None, primary_key=True, sa_type=sa.BigInteger)
+    id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
     created_at: datetime = Field(default_factory=utc_now)
     responded_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
 
 
 class ScheduledSwimInvitePublic(ScheduledSwimInviteBase):
-    id: int
+    id: UUID
     created_at: datetime
     responded_at: datetime | None

@@ -10,6 +10,234 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-11-30: a planned swim can cover more than one session
+
+Component: `db` · migration `c0a1user0018`.
+
+### `scheduled_swim_part` and `scheduled_swim_series_part` created (`c0a1user0018`)
+
+**What:** `scheduled_swim` loses `slot_id` and `group_id`. A new child table
+`scheduled_swim_part` has the swim, a position, the slot, copies of the profile and
+the Montréal date, and the swim group for that session. Primary key (swim, position).
+Unique (profile, slot, date). A foreign key (swim, profile, date) back to the swim,
+which gains unique (id, profile, date) for that. `scheduled_swim_series` loses
+`slot_id`. `scheduled_swim_series_part` has the series, a position, the slot, and a
+copy of the profile. RLS on, no policies. **Why:** one planned swim can cover
+back-to-back sessions at the same pool. The swim the user sees stays one row, so its
+calendar event, invites and log stay attached. The slot list is its own table so the
+database can still enforce one swim per user per session, and can refuse to delete a
+slot a swim points at. The 2026-11-29 `join_id` draft is dropped. **Effect:** every
+existing swim and series becomes one part at position 1. No row is deleted. A
+downgrade stops if any swim or series already has a second part.
+
+---
+
+## 2026-11-30: review fixes to the user-owned tables
+
+Component: `db` · Migrations: `c0a1user0015`, `c0a1user0016`, `c0a1user0017` (one change
+each, so each can be reversed alone).
+
+### `swim_group`: any number of groups per session (`c0a1user0015`)
+
+**What:** the unique `(slot_id, on_date)` is dropped. **Why:** it allowed one group per
+session in the whole app, so two groups of people who don't know each other, planning the
+same session, would have had to share one, and each would see the others under "swimming
+with". The contract gives a group a slot and a date, not uniqueness. **Effect:** none on
+existing rows; the downgrade fails if a session already has two groups.
+
+### Three foreign keys: `NO ACTION` instead of `RESTRICT` (`c0a1user0016`)
+
+**What:** `fk_swim_session_scheduled_swim_same_user`, `fk_scheduled_swim_series_same_user`
+and `cflo_goal_id_fkey` lose `ON DELETE RESTRICT` and take the default, `NO ACTION`.
+**Why:** each joins two tables that both cascade from `profile`. `RESTRICT` is checked at
+once, so deleting a profile (P7) failed whenever Postgres removed the referenced row
+(the planned swim, the series, the goal) before the row pointing at it. `NO ACTION` is
+checked at the end of the statement: the cascade goes through, and a direct delete of a
+referenced row is still refused, so the API still clears a log's link before deleting a
+planned swim. **Effect:** no data changes.
+
+### CHECKs on every enum column (`c0a1user0017`)
+
+**What:** `string_enum` now creates a CHECK named after its enum (`ck_buddy_status`,
+`ck_goal_type`, ...) listing the allowed values, and the migration adds them to the 14
+existing enum columns: `llm_job.status`, `calendar_connection.status`,
+`calendar_outbox.action`, `scheduled_swim_invite.status`, `scheduled_swim.calendar_state`,
+`swim_buddy.status`, `goal.type`, `swim_slot.weekday` / `audience` / `source`,
+`opening_hours.weekday`, `pool_note.kind`, `pool.access`, `pool.closure_source`.
+**Why:** decided 2026-11-27 (contract section 7, row 3). Python validated these columns
+but the database didn't, so a script or a hand-written fix could store a value the API
+then fails to read. `notification.kind` stays free text on purpose. **Effect:** the
+migration fails if an existing row already holds a value outside its enum (none should:
+every row was written through the enums). Adding an enum value now needs a migration
+that replaces that column's CHECK; renaming or removing one was already ruled out by the
+contract. Alembic's autogenerate doesn't compare CHECKs, so write that migration by hand.
+
+## 2026-11-30: idempotency keys for retried POSTs
+
+Component: `db` · migration `c0a1user0014`.
+
+### `idempotency_key` created (`c0a1user0014`)
+
+**What:** one row per profile and `Idempotency-Key`: the status and JSON body of the first
+answer. RLS on, no policies. **Why:** a retried buddy request, invite, or accept must
+return the first answer instead of creating another row. **Effect:** new table. The key
+is not a domain entity and is not in the domain model.
+
+---
+
+## 2026-11-30: user-owned tables match the agreed contract
+
+Component: `db`. Nineteen migrations, chained from `5dfdaecf02ef` (head after them:
+`c0a1user0013`). Hand-written, one table each, so one table can be reversed with
+`alembic downgrade -1`. The API has never written these tables. Each file that replaces
+a key, or drops a table, counts rows and stops if the count is not zero, so nothing is
+copied and nothing is thrown away by surprise. `profile` is the exception: its id does
+not change. Joined-swim columns (`join_id` and the rest) stay out; that design is still
+a draft. Nothing computes a C.Flo score.
+
+Two tables need two files, because Postgres will not change a primary key while another
+table still points at it. Each file still touches only its own table. A reshape's
+downgrade restores that table as it was after its foreign keys were dropped, and the
+earlier file's downgrade puts those keys back once both sides are bigints again.
+
+### `user_schedule` dropped (`c0a1user0001`)
+
+**What:** the table is gone. **Why:** nothing has pointed at it since planned swims
+belong to the profile. **Effect:** the table was empty, so no rows were copied.
+
+### `scheduled_swim_invite` foreign keys dropped (`c0a1user0002`)
+
+**What:** the foreign keys to `scheduled_swim` and `swim_buddy` come off. The columns
+stay bigints until `c0a1user000b`. **Why:** both parents change their primary key.
+**Effect:** none; the table was empty.
+
+### `swim_session.scheduled_swim_id` foreign key dropped (`c0a1user0003`)
+
+**What:** the foreign key comes off. The column stays a bigint until `c0a1user000c`.
+**Why:** `scheduled_swim.id` becomes a UUID. **Effect:** none; the table was empty.
+
+### `scheduled_swim` foreign keys dropped (`c0a1user0004`)
+
+**What:** the foreign keys on `series_id`, `invited_from_id` and `group_root_id` come
+off. **Why:** the series id and this table's own id become UUIDs. `group_root_id` does
+not come back. **Effect:** none; the table was empty.
+
+### `swim_buddy` reshaped (`c0a1user0005`)
+
+**What:** UUID `id`. `requester_id` / `addressee_id` become `user_low_id`, `user_high_id`
+(`user_low_id` < `user_high_id`, unique pair), `requested_by`, and nullable `blocked_by`.
+Status, `declined_count` and the three timestamps stay. **Why:** one row per pair in a
+fixed order, so a new request cannot swap who is who. This removes `uq_swim_buddy_pair`,
+the least/greatest index that existed only in the migration and made `alembic check`
+fail. SQLite can enforce the new check. **Effect:** the table was empty, so no rows were
+copied.
+
+### `scheduled_swim_series` reshaped (`c0a1user0006`)
+
+**What:** UUID `id`, plus unique `(profile_id, id)`. **Why:** the app creates the id, and
+a planned swim references a series owned by the same user. **Effect:** the table was
+empty, so no rows were copied.
+
+### `swim_group` created (`c0a1user0007`)
+
+**What:** UUID `id`, `slot_id`, `on_date`, unique `(slot_id, on_date)`. RLS on, no
+policies. **Why:** the people swimming together in one session. Nobody's swim holds the
+group. **Effect:** new table.
+
+### `goal` reshaped (`c0a1user0008`)
+
+**What:** UUID `id`. Drops `week_start`, `value_achieved`, `updated_at` and
+`uq_goal_profile_week`. Adds `effective_at`, `created_at` and the `no_goal` type.
+`goal_value` is null only for `no_goal`, and greater than 0 otherwise. Index
+`(profile_id, effective_at, created_at)`. **Why:** a goal change is a new row. The goal
+for a week is the latest `effective_at` on or before that Monday. **Effect:** the table
+was empty, so no rows were copied.
+
+### `cflo` reshaped (`c0a1user0009`)
+
+**What:** UUID `id`. `score` is nullable. Adds `goal_id` (restrict on delete) and
+`value_achieved`. Unique `(profile_id, week_start)` stays. **Why:** the score waits until
+a formula exists, and the row keeps the goal in effect that week. **Effect:** the table
+was empty, so no rows were copied. Nothing writes `score`.
+
+### `scheduled_swim` reshaped (`c0a1user000a`)
+
+**What:** UUID `id`, `on_date`, `calendar_state` (`none` / `pending` / `synced` /
+`removed_by_user` / `moved_by_user`). Drops `status`, `reminder_minutes_before` and
+`group_root_id`. `series_id` and `invited_from_id` become UUIDs. Adds `group_id`. Unique
+`(profile_id, slot_id, on_date)` and `(profile_id, id)`. Index `(profile_id, starts_at)`.
+`google_event_id` stays. The series foreign key is `(profile_id, series_id)` and is
+`ON DELETE RESTRICT`. **Why:** one swim per user per slot per date. The City's status is
+computed. `calendar_state` tracks the Google event. The series must belong to the same
+user. **Effect:** the table was empty, so no rows were copied. `join_id` is not a column.
+
+### `scheduled_swim_invite` reshaped (`c0a1user000b`)
+
+**What:** UUID `id`, and UUID foreign keys back to the swim and the buddy. The same
+unique pair and statuses. **Why:** both parents are UUIDs now. **Effect:** the table was
+empty, so no rows were copied.
+
+### `swim_session` reshaped (`c0a1user000c`)
+
+**What:** `workout` JSONB, default `{"version": 1, "items": []}`. `total_meters` and
+`total_seconds`, default 0. `scheduled_swim_id` is a UUID. Unique `(profile_id, id)` and
+on `scheduled_swim_id`. The foreign key is `(profile_id, scheduled_swim_id)` to
+`scheduled_swim (profile_id, id)`, `ON DELETE RESTRICT`. Index
+`(profile_id, started_at DESC)`. **Why:** the workout is one document. A log can complete
+only the owner's planned swim. A composite foreign key cannot null the swim id alone
+while `profile_id` stays, so the API clears `scheduled_swim_id` before it deletes a
+planned swim. A null swim id skips the check. **Effect:** the table was empty, so no rows
+were copied. `updated_at` is still set by the ORM on update, not by a database trigger.
+
+### `swim_set_rest` dropped (`c0a1user000d`)
+
+**What:** the table is gone. **Why:** a rest is an item in `swim_session.workout`.
+**Effect:** the table was empty, so no rows were copied.
+
+### `swim_exercise` dropped (`c0a1user000e`)
+
+**What:** the table is gone. **Why:** an exercise is an item in `swim_session.workout`.
+**Effect:** the table was empty, so no rows were copied.
+
+### `swim_set` dropped (`c0a1user000f`)
+
+**What:** the table is gone. **Why:** a set is an item in `swim_session.workout`.
+**Effect:** the table was empty, so no rows were copied.
+
+### `notification` created (`c0a1user0010`)
+
+**What:** UUID `id`, profile, `kind` (a string, not an enum), optional swim, `on_date`,
+`message`, `city_text`, `checked_at`, `data` JSON, `created_at`, `read_at`, `resolved_at`.
+Partial unique index on `(swim_id, kind)` where the notice is unresolved and names a swim.
+RLS on, no policies. **Why:** in-app notices, including the ones the calendar needs. A
+new kind does not need a migration. **Effect:** new table.
+
+### `calendar_connection` created (`c0a1user0011`)
+
+**What:** one row per profile (`profile_id` is the primary key): Google account email,
+Google `sub`, calendar id, encrypted refresh token, granted scopes, sync token, last
+synced at, status (`active` / `needs_reconnect`), `connected_at`, `updated_at`. RLS on,
+no policies. **Why:** the Google Calendar connection. Access tokens are not stored.
+**Effect:** new table.
+
+### `calendar_outbox` created (`c0a1user0012`)
+
+**What:** UUID `id`, profile, swim id stored without a foreign key, event id, action
+(`upsert` / `delete`), attempts, `next_attempt_at`, last error, `created_at`. RLS on, no
+policies. **Why:** a Google write that failed is tried again, including a delete after
+the swim is gone. **Effect:** new table.
+
+### `profile` references `auth.users` (`c0a1user0013`)
+
+**What:** foreign key from `profile.id` to `auth.users(id)` on delete cascade, named
+`fk_profile_auth_user`. **Why:** deleting the Supabase Auth user deletes the profile.
+**Effect:** the migration does not create `auth.users`. The Supabase project already has
+it. `profile` was empty. The model registers a one-column `auth.users` stub so the
+foreign key can resolve; Alembic ignores that schema. Tests attach an `auth` database
+before `create_all`.
+
+---
+
 ## 2026-11-23: user data for the iOS app's Phase 1 screens
 
 Component: `api` · 13 migrations, chained in this order from `5c7a2e9b4d18` (head after

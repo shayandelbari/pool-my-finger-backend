@@ -11,10 +11,11 @@ from functools import lru_cache
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import get_settings
+from app.core.errors import APIError
 from app.core.tokens import (
     AuthUser,
     InvalidTokenError,
@@ -55,9 +56,10 @@ def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     verifier: Annotated[TokenVerifier, Depends(get_token_verifier)],
 ) -> AuthUser:
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Not signed in",
+    unauthorized = APIError(
+        status.HTTP_401_UNAUTHORIZED,
+        "unauthorized",
+        "Not signed in",
         headers={"WWW-Authenticate": "Bearer"},
     )
     if credentials is None:
@@ -68,9 +70,10 @@ def get_current_user(
     except InvalidTokenError as error:
         raise unauthorized from error
     except SigningKeysUnavailableError as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Sign-in can't be checked right now, try again shortly",
+        raise APIError(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "unavailable",
+            "Sign-in can't be checked right now, try again shortly",
         ) from error
 
 
