@@ -141,7 +141,8 @@ def test_a_swim_updates_this_weeks_progress(signed_in: Session):
     assert saved.status_code == 201
     assert current.json()["value_achieved"] == 1
     assert history.json() == []
-    assert scores.json() == [{"week_start": "2026-11-30", "score": None}]
+    # C.Flo only scores finished weeks; this is the first one (tests/test_cflo.py).
+    assert scores.json() == []
 
 
 def test_deleting_the_swim_returns_progress_to_zero(signed_in: Session):

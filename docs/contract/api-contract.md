@@ -1,6 +1,6 @@
 # PMF API contract
 
-**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`), logged swims (`GET` / `PUT` / `DELETE /v1/me/swims`, `POST /v1/me/swims/totals`), goals (`GET` / `PUT /v1/me/goal`, `GET /v1/me/goals`, `GET /v1/me/cflo`), and Swim Buddies (`GET` / `POST /v1/me/buddies`, accept, decline, block, unblock, and `DELETE /v1/me/buddies/{id}`), and planned swims (`GET` / `PUT` / `PATCH` / `DELETE /v1/me/planned-swims`, `PUT /v1/me/planned-series/{uuid}`), and invites (`POST /v1/me/planned-swims/{id}/invites`, `GET /v1/me/planned-swims/invites`, accept, and decline), and notifications (`GET /v1/me/notifications`, `POST /v1/me/notifications/read`), and Google Calendar (`POST` / `GET` / `DELETE /v1/me/calendar/connection`, `GET /v1/me/calendar/busy`, `POST /v1/me/calendar/sync`, restore, and dismiss).
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (the Swim Times UX session). C.Flo's calculation was decided on 2026-12-01 (section 3, "C.Flo"). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`), logged swims (`GET` / `PUT` / `DELETE /v1/me/swims`, `POST /v1/me/swims/totals`), goals (`GET` / `PUT /v1/me/goal`, `GET /v1/me/goals`, `GET /v1/me/cflo`), and Swim Buddies (`GET` / `POST /v1/me/buddies`, accept, decline, block, unblock, and `DELETE /v1/me/buddies/{id}`), and planned swims (`GET` / `PUT` / `PATCH` / `DELETE /v1/me/planned-swims`, `PUT /v1/me/planned-series/{uuid}`), and invites (`POST /v1/me/planned-swims/{id}/invites`, `GET /v1/me/planned-swims/invites`, accept, and decline), and notifications (`GET /v1/me/notifications`, `POST /v1/me/notifications/read`), and Google Calendar (`POST` / `GET` / `DELETE /v1/me/calendar/connection`, `GET /v1/me/calendar/busy`, `POST /v1/me/calendar/sync`, restore, and dismiss).
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
 
@@ -62,7 +62,7 @@ Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three pub
 | `GET /me/goal` | token | — | 200 `{"goal": Goal \| null, "next_goal": Goal \| null, "week_start": date, "value_achieved": int, "week_target": int \| null}`: the goal in effect this week (null under no\_goal), the change saved for next Monday if any, this week's progress from `cflo` (0 when there is no row yet), and this week's target (see "Week target") | — | now, Home's ring |
 | `PUT /me/goal` | token | `{"id", "type", "goal_value"}` | 201 `Goal`; 200 with the same goal when the same body is sent again | 422, 409 `id_conflict` | now |
 | `GET /me/goals` | token | `?weeks=12` | 200 `[GoalWeek]`, one per past week, from cflo, with `value_achieved` and `week_target` | — | H1 "Goal met N of the last 12 weeks" |
-| `GET /me/cflo` | token | `?weeks=30` | 200 `[CFloWeek]`, oldest first | — | now |
+| `GET /me/cflo` | token | `?weeks=30` | 200 `[CFloWeek]`: the last `weeks` finished weeks since the first goal, oldest first, computed on request (section 3, "C.Flo"); `[]` before the first finished week with a goal | — | now |
 | `GET /me/buddies` | token | — | 200 `[SwimBuddy]` (no rows the user declined) | — | now |
 | `POST /me/buddies` | token | `{"username"}` | 201 `SwimBuddy` | buddy codes, section 3 | now |
 | `POST /me/buddies/{id}/accept` · `/decline` · `/block` | token | — | 200 `SwimBuddy` (accept) or 204 | 404 `request_no_longer_available` | now |
@@ -303,7 +303,7 @@ cflo   id uuid (made by the backend), profile_id uuid, week_start date, score in
 - **The goal for week W** is the row with the latest `effective_at` on or before W; two changes in one week → the latest `created_at` wins. No row, or a `no_goal` row, means no goal.
 - **"No goal right now"** (A6, or removing a goal) saves a `no_goal` row. The database checks: `goal_value` is null when `type = 'no_goal'` and greater than 0 otherwise.
 - **`cflo` holds the weekly results**: one row per user per week, with `goal_id` set to the goal in effect that week and `value_achieved` (null under `no_goal` or with no goal).
-- **A weekly job writes the rows** (decided 2026-11-27). At Monday 00:00 in each profile's time zone it makes the new week's row (`value_achieved` 0, the goal in effect), so a week with no activity counts as **missed**. **After two missed weeks in a row it stops writing rows** for that user, so an inactive user's score doesn't keep going down; a swim saved later makes that week's row again and the job resumes. Weeks without a row count as neither met nor missed. Open: whether the job also writes rows for users with no goal (only needed if the C.Flo score needs a row every week, D4); it changes no table or response.
+- **A weekly job writes the rows** (decided 2026-11-27). At Monday 00:00 in each profile's time zone it makes the new week's row (`value_achieved` 0, the goal in effect), so a week with no activity counts as **missed**. **After two missed weeks in a row it stops writing rows** for that user, so an inactive user's score doesn't keep going down; a swim saved later makes that week's row again and the job resumes. Weeks without a row count as neither met nor missed. C.Flo doesn't read these rows (it replays the goal history and the swims, 2026-12-01), so the job never needs rows for users with no goal.
 - `value_achieved` is recomputed whenever a swim in that week is saved, edited or deleted, as the backend already planned.
 - **Which swims count** (decided by Brett 2026-11-26; built 2026-12-01 in `app/swims/counting.py`, the one place the rule lives). Only these add to `value_achieved`, for every goal type, and C.Flo uses the same rule, so the ring and the score agree. A swim that doesn't count is still saved and listed; it adds nothing to the goal.
   - A swim counts when it lasts at least 15 minutes **or** covers at least 300 m, from its `total_seconds` and `total_meters`. A swim with only a distance or only a time is judged on that one value.
@@ -315,7 +315,7 @@ cflo   id uuid (made by the backend), profile_id uuid, week_start date, score in
 
 **Two consequences to settle with it**
 
-- `cflo.score` must allow null. A week's row exists before its score does, and who calculates the score is still open (D4).
+- `cflo.score` allows null and is **left null** (2026-12-01): C.Flo is computed on request, not stored. Whether to store it instead is open (D4).
 - `cflo.goal_id` should be `ON DELETE RESTRICT` (goal rows aren't deleted anyway). Add an index on `goal(profile_id, effective_at, created_at)` for the "goal in effect" query.
 
 **On the wire**
@@ -324,12 +324,32 @@ cflo   id uuid (made by the backend), profile_id uuid, week_start date, score in
 Goal      id uuid (made by the app), type "frequency"|"distance_meters"|"time_mins"|"no_goal", goal_value int?,
           effective_at date (ro), created_at timestamp (ro)
 GoalWeek  week_start date, goal Goal?, value_achieved int?, week_target int?   GET /me/goals, from cflo
-CFloWeek  week_start date, score int?
+CFloWeek  week_start date, score int? (the whole number Home shows; set for every week returned)
 ```
 
 `GET /me/goal` answers `"goal": null` both when there is no goal row and under `no_goal`, so the app has one "no goal" case. `next_goal` lets Profile and the goal sheet show a saved change before it applies ("6 swims a week from Monday"); how the app shows it is the app's call. **Home's ring reads `value_achieved` from it** (decided 2026-11-27): the backend already keeps this week's progress, so the app never adds up swims to draw the ring. `PUT /me/goal` takes `{"id", "type", "goal_value"}` (a retry with the same `id` changes nothing), `no_goal` with no value included.
 
 **Migration.** On `goal`: drop `week_start`, `value_achieved`, `updated_at` and `uq_goal_profile_week`; add `effective_at`, `created_at` and the `no_goal` value; allow a null `goal_value` under the new check. On `cflo`: add `goal_id` and `value_achieved`; allow a null `score`. Both tables are empty, so no data moves. It goes in `model-changes.md` with its reasoning, and `domain-model.md` changes with it.
+
+### C.Flo (decided 2026-12-01)
+
+C.Flo is Home's weekly consistency score. Brett's rules (24 Nov to 1 Dec); the constants, and the reasoning behind each, are in `app/cflo/rules.py`, which is the reference for exact numbers.
+
+**Computed on request, never stored.** `GET /me/cflo` replays every finished week from the first week with a goal (`app/cflo/replay.py`): the goal in effect (`goal_on`), that week's `week_target`, and what the swims that count added up to. A swim logged late, edited or deleted changes that week and every week after it, so **past scores can change** and the app must not cache them as final. The current week isn't over, so it is never scored: Home shows last week's rating until Monday. Missed weeks are found from the goal history, not from `cflo` rows.
+
+**Each week**, against a goal of rating `D = max(900, 1000 + 120 × log2(target ÷ unit))` (unit: 1 swim, 1,000 m, 30 minutes; so 2 swims, 2 km and 1 hour all rate 1120):
+
+- expected score `E = 1 / (1 + 10^((D − R) / 400))`;
+- week score from `p = done ÷ week_target`: 0 for nothing, `0.15 + 0.85 × p^1.4` below the goal, up to 1.10 at 150% of it;
+- `R += K × (S − E)` above expectation, `0.5 × K × (S − E)` below; `K = 20`, doubled in the first scored week and back to 20 after 8, × 1.5 for 4 weeks after a pause;
+- meeting the goal earns at least +2; any swimming earns at least +1 while `E < 0.75`, and never loses once established; meeting the goal right after a missed week multiplies the gain by up to 1.5;
+- the rating starts at 1000 and never drops below 800.
+
+**Missed weeks in a row:** the 1st is a flex week if one is free (one every 8 weeks; nothing changes), the 2nd and 3rd are normal misses, and after the 3rd the rating **pauses**. A week with **no goal** works like a pause. A pause ends in the first week the user swims with a goal: that week takes a dip of 1 per 4 weeks away (at most 10) before it's scored.
+
+**A goal that starts mid-week** is scored against that week's shortened `week_target`, and against that target's own rating.
+
+**On the wire** `score` is the rating rounded half up to a whole number. The app shows it with no digit grouping (1154) and works out the weekly change from two returned scores.
 
 ### Swim Buddies
 
@@ -398,7 +418,7 @@ Answers to the catalog questions the iOS team raised on 22 Nov (numbered as they
 
 | # | Decision | Status | What's left |
 | --- | --- | --- | --- |
-| D4 | C.Flo | **Half decided:** one `score` per week is stored, **calculated by the backend** (2026-11-27) | How: a step of the weekly job, or computed on request. The formula. Neither changes a table or a response. |
+| D4 | C.Flo | **Decided 2026-12-01 (Brett):** the formula (section 3, "C.Flo"), **computed by the backend on every `GET /me/cflo`** by replaying the goal history and the swims; nothing is stored | To confirm with Shayan: computing on request vs storing each week's score and recalculating from the changed week on every swim or goal change (the pattern `value_achieved` uses). Neither changes a response. |
 
 Decided on 23 to 27 Nov: UUIDs for every user-owned row and integers for the catalog; paged lists for swims, planned swims and notifications; any number of people per swim, in a `swim_group` where each person owns their own swim; weekly repeats as `scheduled_swim_series` with their own route; one swim per user per session; goals as a history of changes applying from next Monday (a first goal at once), with weekly results in `cflo` written by a weekly job; totals computed by the backend only and stored as columns; the workout as one JSONB column; limits in `app/core/limits.py`; lane swimming as a slot field and a filter checkbox (D3); the catalog's schedule as dated days worked out by the backend, with an `ETag`; weeks start on Monday, with one leaderboard reset time for everyone; one error envelope with `code`, `detail`, `data` and `fields` (D6); `Idempotency-Key` on `POST`; the API under `/v1`.
 

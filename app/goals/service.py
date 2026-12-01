@@ -10,7 +10,7 @@ from app.goals import store
 from app.goals.progress import goal_on, recompute_weeks
 from app.goals.target import week_target
 from app.goals.weeks import next_monday, week_start
-from app.goals.wire import CFloWeek, CurrentGoal, GoalIn, GoalOut, GoalWeek
+from app.goals.wire import CurrentGoal, GoalIn, GoalOut, GoalWeek
 from app.models.user.goal import Goal, GoalType
 from app.models.user.profile import Profile
 
@@ -79,17 +79,6 @@ def read_history(session: Session, user: AuthUser, *, weeks: int, now: datetime)
             )
         )
     return weeks_out
-
-
-def read_cflo(session: Session, user: AuthUser, *, weeks: int, now: datetime) -> list[CFloWeek]:
-    profile = _profile(session, user)
-    current = week_start(now, profile.timezone)
-    earliest = current - timedelta(days=7 * (weeks - 1))
-    return [
-        CFloWeek(week_start=row.week_start, score=row.score)
-        for row in store.cflo_weeks(session, profile.id)
-        if row.week_start >= earliest
-    ]
 
 
 def _profile(session: Session, user: AuthUser) -> Profile:

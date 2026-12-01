@@ -677,7 +677,7 @@
           "goals"
         ],
         "summary": "Get Cflo",
-        "description": "Stored C.Flo weeks, oldest first. The score stays empty until a formula exists.",
+        "description": "C.Flo for the last finished weeks, oldest first. The current week isn't included.",
         "operationId": "get_cflo_v1_me_cflo_get",
         "security": [
           {
