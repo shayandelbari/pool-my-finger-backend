@@ -2,4 +2,5 @@
 
 Layout:
     rules.py   the constants and one week's update (pure)
+    replay.py  every finished week, in order: scored, flex, missed, paused, no goal (pure)
 """
