@@ -8,11 +8,10 @@
 # about $2.19 a month (the API uses about 130 MB). Going over $5 bills the whole month, so
 # keep it to one Machine and no dedicated IPv4 (the shared one is free).
 
-app = 'pool-my-finger-backend'
-# San Jose: the closest Fly region to the Supabase database (AWS us-west-2, Oregon). Each
-# request makes several database round trips, so the API sits near the database rather
-# than near Montreal.
-primary_region = 'sjc'
+app = 'flowt'
+# Toronto: the closest Fly region to the Supabase database (Canada Central, Montreal).
+# Each request makes several database round trips, so the API sits near the database.
+primary_region = 'yyz'
 
 [build]
 
