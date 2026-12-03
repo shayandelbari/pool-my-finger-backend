@@ -38,12 +38,17 @@ class CurrentGoal(BaseModel):
     next_goal: GoalOut | None
     week_start: date
     value_achieved: int
+    # This week's target, in the goal's unit: the goal, shortened in the week a goal set
+    # mid-week starts (app/goals/target.py). Null with no goal.
+    week_target: int | None
 
 
 class GoalWeek(BaseModel):
     week_start: date
     goal: GoalOut | None
     value_achieved: int | None
+    # That week's target; the week is met when value_achieved reaches it. Null with no goal.
+    week_target: int | None
 
 
 class CFloWeek(BaseModel):

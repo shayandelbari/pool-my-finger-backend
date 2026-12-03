@@ -10,6 +10,7 @@ from app.goals.weeks import week_start
 from app.models.user.cflo import CFlo
 from app.models.user.goal import Goal, GoalType
 from app.models.user.profile import Profile
+from app.swims.counting import counted
 
 
 def recompute_weeks(session: Session, profile_id: UUID, *moments: datetime) -> None:
@@ -56,11 +57,14 @@ def _write(session: Session, profile: Profile, week: date) -> None:
 
 
 def _achieved(session: Session, profile: Profile, week: date, goal_type: GoalType) -> int:
-    rows = [
+    in_week = [
         swim
         for swim in store.swims_for(session, profile.id)
         if week_start(swim.started_at, profile.timezone) == week
     ]
+    # Only swims that count (app/swims/counting.py) add to the goal, so the ring and
+    # C.Flo agree. A week never splits a day, so counting within the week is enough.
+    rows = counted(in_week, profile.timezone)
     if goal_type is GoalType.FREQUENCY:
         return len(rows)
     if goal_type is GoalType.DISTANCE_METERS:

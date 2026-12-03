@@ -270,7 +270,7 @@ Follows the app's decisions of 2026-11-21 (Brett): the iOS `SwimSession` model a
 | SwimSession | `swim_session` | built | id (UUID made by the app), profile, startedAt (not in the future), pool? **or** otherPoolName? (or neither), poolLengthMeters (25 default, not shown), notes?, isHealthKit, scheduledSwim? (the planned swim it logs, at most one log each; same user), workout (JSONB, format in `api-contract.md`), totalMeters, totalSeconds (computed by the backend on save) |
 | ~~SwimExercise, SwimSet, SwimSetRest~~ | `swim_exercise`, `swim_set`, `swim_set_rest` | **dropped** (2026-11-30) | replaced by `swim_session.workout`: exercises, rests and sets are objects in the JSON, not rows |
 | Goal | `goal` | built | id (UUID), profile, type (frequency / distance_meters / time_mins / no_goal), goalValue? (null only for no_goal), effectiveAt (the week it applies from: next Monday, or this week for a first goal), createdAt; one row per change, never updated |
-| CFlo | `cflo` | built | id (UUID), profile, weekStart, score? (null until calculated), goal? (the goal in effect that week), valueAchieved? (in that goal's unit; time goals in whole minutes rounded down); one per week. The formula is still open |
+| CFlo | `cflo` | built | id (UUID), profile, weekStart, score? (left null: C.Flo is computed on request, 2026-12-01), goal? (the goal in effect that week), valueAchieved? (in that goal's unit; time goals in whole minutes rounded down); one per week |
 | ProgressSummary | — | derived | rangeStart, rangeEnd, sessionCount, totalDistanceMeters, totalDurationSeconds |
 
 ```mermaid
@@ -304,9 +304,10 @@ classDiagram
   row whose `effectiveAt` is this week's start. The goal for a week is the latest row on or
   before it (the latest `createdAt` wins within a week). "No goal right now" is a `no_goal`
   row. Nothing is copied from week to week.
-- **C.Flo holds each week's results**: one row per user per week, with the score (null until
-  calculated; calculated by the backend, how is still open), the goal in effect that week, and
-  `valueAchieved`, recomputed whenever a swim in that week changes.
+- **C.Flo holds each week's results**: one row per user per week, with the goal in effect that
+  week and `valueAchieved`, recomputed whenever a swim in that week changes. The score column
+  stays null: the C.Flo score is computed on every read by replaying the goal history and the
+  swims that count (`app/cflo/`, formula in `api-contract.md`, decided 2026-12-01).
 
 ## 6. Apple Health and leaderboards (Phase 2)
 
@@ -346,12 +347,16 @@ classDiagram
 
 ## Open (TBD)
 
-- **How C.Flo is calculated**: by the backend (2026-11-27), as a step of the weekly job or
-  on request; the formula is open. Only the weekly score is stored. `cflo.score` is
-  nullable until that exists.
+- **Storing C.Flo**: it's computed on request since 2026-12-01 and `cflo.score` stays null.
+  To confirm with Shayan: keep that, or store each week's score and recalculate from the
+  changed week on every swim or goal change.
 
 ## Decisions
 
+- 2026-12-01 (Brett): C.Flo's formula is decided and computed on request by replaying the
+  goal history and the swims that count; `cflo.score` stays null, so no migration. Only
+  swims of at least 15 minutes or 300 m count toward goals and C.Flo, at most 2 a day an hour
+  apart. Each week has a `week_target`, shortened in the week a goal starts mid-week.
 - 2026-11-30: a planned swim can cover back-to-back sessions. The swim stays one row;
   `scheduled_swim_part` lists its sessions and `scheduled_swim_series_part` lists a
   repeat's. This replaces the `join_id` draft: no `join_id`, no
