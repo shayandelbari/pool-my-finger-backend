@@ -1,5 +1,6 @@
 # PMF API contract
 
+**Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (C.Flo's calculation, the Swim Times UX session). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`), logged swims (`GET` / `PUT` / `DELETE /v1/me/swims`, `POST /v1/me/swims/totals`), goals (`GET` / `PUT /v1/me/goal`, `GET /v1/me/goals`, `GET /v1/me/cflo`), and Swim Buddies (`GET` / `POST /v1/me/buddies`, accept, decline, block, unblock, and `DELETE /v1/me/buddies/{id}`), and planned swims (`GET` / `PUT` / `PATCH` / `DELETE /v1/me/planned-swims`, `PUT /v1/me/planned-series/{uuid}`), and invites (`POST /v1/me/planned-swims/{id}/invites`, `GET /v1/me/planned-swims/invites`, accept, and decline), and notifications (`GET /v1/me/notifications`, `POST /v1/me/notifications/read`), and Google Calendar (`POST` / `GET` / `DELETE /v1/me/calendar/connection`, `GET /v1/me/calendar/busy`, `POST /v1/me/calendar/sync`, restore, and dismiss). Phase 2, proposed on the `health-kit` branch (2026-12-03, not reviewed yet): the Apple Health import (`PUT /v1/me/health-workouts/{uuid}`) and the weekly leaderboards (`GET /v1/me/leaderboards/{board}`, with the two opt-ins on `PATCH /v1/me/profile`).
 **Status: reviewed** (Shayan, 2026-11-25 to 27). The conventions, routes, DTOs and models are agreed, except the items left in section 5 (the Swim Times UX session). C.Flo's calculation was decided on 2026-12-01 (section 3, "C.Flo"). Google Calendar was decided on 2026-11-29 (sections 2 and 3, and the domain model's section 4). Built so far: `GET /health/*`, `GET /v1/me`, the public catalog reads (`GET /v1/pools`, `GET /v1/pools/{id}`, `GET /v1/pools/{id}/slots/{slot_id}/dates`), the profile routes (`GET` / `PUT` / `PATCH /v1/me/profile`, `GET /v1/usernames/{username}`, `DELETE /v1/me`), logged swims (`GET` / `PUT` / `DELETE /v1/me/swims`, `POST /v1/me/swims/totals`), goals (`GET` / `PUT /v1/me/goal`, `GET /v1/me/goals`, `GET /v1/me/cflo`), and Swim Buddies (`GET` / `POST /v1/me/buddies`, accept, decline, block, unblock, and `DELETE /v1/me/buddies/{id}`), and planned swims (`GET` / `PUT` / `PATCH` / `DELETE /v1/me/planned-swims`, `PUT /v1/me/planned-series/{uuid}`), and invites (`POST /v1/me/planned-swims/{id}/invites`, `GET /v1/me/planned-swims/invites`, accept, and decline), and notifications (`GET /v1/me/notifications`, `POST /v1/me/notifications/read`), and Google Calendar (`POST` / `GET` / `DELETE /v1/me/calendar/connection`, `GET /v1/me/calendar/busy`, `POST /v1/me/calendar/sync`, restore, and dismiss).
 
 This file is part of the shared contract in `docs/contract/` of the backend repo:
@@ -43,13 +44,15 @@ Phase 1 needs 39 routes. Built: `GET /health/*`, `GET /v1/me`, and the three pub
 | `GET /me` | token | — | 200 `AuthUser`, unchanged | 401 | exists |
 | `GET /me/profile` | token | — | 200 `Profile` | 404 `profile_missing`: signed in but onboarding not finished (the app resumes it) | now |
 | `PUT /me/profile` | token | `ProfileCreate` | 201 `Profile` | 409 `username_taken` | sign-up (A2) |
-| `PATCH /me/profile` | token | any of `username`, `display_name`, `timezone` | 200 `Profile` | 409 `username_taken` | Username and Password |
+| `PATCH /me/profile` | token | any of `username`, `display_name`, `timezone`, `on_leaderboards`, `on_public_leaderboard` | 200 `Profile` | 409 `username_taken` | Username and Password; the leaderboard switches (Phase 2) |
 | `GET /usernames/{username}` | public, rate-limited | — | 200 `{"available": bool}` | 422 | sign-up (A2) |
 | `DELETE /me` | token | — | 204 (revokes the Google Calendar connection first) | — | P7 |
 | `GET /me/swims` | token | `?limit`, `?cursor` | 200 page of `SwimSession`, newest first | — | now |
 | `PUT /me/swims/{uuid}` | token | `SwimSession` | 201 or 200, whole workout replaced | 422, 409 `health_swim_locked` | now |
 | `DELETE /me/swims/{uuid}` | token | — | 204 | — | now |
 | `POST /me/swims/totals` | token | `Workout` | 200 `WorkoutTotals`; saves nothing | 422 | Log Workout's Totals card |
+| `PUT /me/health-workouts/{healthkit_uuid}` | token | `HealthWorkoutIn` | 201 `HealthWorkout`: the swim log is created; 200 with its swim when this workout was already imported (nothing changes) | 422, 409 `id_conflict`, 404 `profile_missing` | Phase 2: Apple Health import |
+| `GET /me/leaderboards/{board}` | token | `board`: `buddies` or `public` | 200 `Leaderboard` for this week | 409 `not_on_board`, 404 `profile_missing` | Phase 2: Leaderboards page |
 | `GET /me/planned-swims` | token | `?from`, `?to`, `?cursor` | 200 page of `ScheduledSwim` | — | now |
 | `PUT /me/planned-swims/{uuid}` | token | `PlanSwim` | 201 `ScheduledSwim`; 200 with the same swim when the same body is sent again | 422 `slot_not_found`, `slot_ended`, `slot_not_on_date`, `session_cancelled`, `starts_in_past`, `parts_not_joined`; 409 `already_planned`, `id_conflict` | S5 |
 | `PUT /me/planned-series/{uuid}` | token | `PlanSeries` | 201 `[ScheduledSwim]`, one per date; 200 with the same rows when the same body is sent again | the same as above | S5 "Repeat weekly" |
@@ -153,9 +156,12 @@ PoolNote      id int, kind "closure"|"partial_closure"|"lanes"|"access"|"hours"|
 
 ```text
 Profile        id uuid (ro), username str, email str (ro, from the token),
-               display_name str?, timezone str (IANA), created_at timestamp (ro)
+               display_name str?, timezone str (IANA), created_at timestamp (ro),
+               on_leaderboards bool (false), on_public_leaderboard bool (false)    ← Phase 2
 ProfileCreate  username str, display_name str?, timezone str
 ```
+
+The two leaderboard switches are changed with `PATCH /me/profile` (section 3, "Apple Health and leaderboards").
 
 Matches the `profile` table since `5975d35` (no avatar, optional display name, usernames unique ignoring case). `home_region_id` stays off the wire until a screen uses it.
 
@@ -370,6 +376,30 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 - **A declined request keeps showing to the sender as `pending_outgoing`** (confirmed), so nobody is told they were turned down. Asking again answers 409 `request_already_sent`, the same as for a request still waiting (decided 2026-11-30), so there is no separate after-a-decline limit: `asked_too_often` is gone. The person who declined can still ask them.
 - The pair is stored in a fixed order with explicit `requested_by` and `blocked_by` (section 7, row 6), so a new request never rewrites who asked or who blocked.
 
+### Apple Health and leaderboards (Phase 2, proposed 2026-12-03)
+
+```text
+HealthWorkoutIn  swim_id uuid (made by the app: the swim log's id), started_at timestamp,
+                 ended_at timestamp (after started_at, at most 8 h later),
+                 distance_meters int (0–50,000)
+HealthWorkout    healthkit_uuid uuid, swim_id uuid, started_at timestamp,
+                 ended_at timestamp, distance_meters int
+Leaderboard      board "buddies"|"public", week_start date (Monday, Montréal time),
+                 entries [LeaderboardRow], me LeaderboardRow?
+LeaderboardRow   rank int, name str, distance_meters int, is_me bool
+```
+
+**Apple Health import.** The path id is HealthKit's own workout UUID. The app sends only the four values Apple Health always has, and only for workouts a device recorded: a workout typed into the Health app by hand (`HKMetadataKeyWasUserEntered`) is never imported; the app offers it as an ordinary log instead, so it can't reach a leaderboard. The import creates the swim log at `swim_id` with `is_health_kit: true`, an empty workout, and Health's distance and duration as `total_meters` and `total_seconds`, which stay locked when the user completes the swim with `PUT /me/swims/{swim_id}` (section 3, "My Swims"). Each workout is imported once per user: HealthKit's id is stored on the swim (`swim_session.healthkit_uuid`, unique per user, never sent back in `SwimSession`), and the same id again answers 200 with that swim and changes nothing. Because the id goes with the swim, a swim the user deleted is imported again if the app sends its workout again (after a reinstall, or by the 90-day import); accepted for the first demo (2026-12-03). A `swim_id` that already exists answers 409 `id_conflict`. A start in the future, an end before the start or a workout over 8 hours answers 422.
+
+**Leaderboards.** Two boards, both for the current week only, Monday 00:00 to Monday 00:00 Montréal time, the same for everyone (section 1). Both add up `total_meters` of the week's Apple Health swims (`is_health_kit`); logged swims never count. Nothing is stored: each board is computed on request.
+
+- **Opt-in:** `on_leaderboards` for the buddies board, `on_public_leaderboard` for the public one, separately. Asking for a board the user isn't on answers 409 `not_on_board`.
+- **Buddies board:** the user and their accepted Swim Buddies who turned on `on_leaderboards`. `name` is the display name, or the username. Everyone who qualifies is listed, and `me` is always null.
+- **Public board:** everyone who turned on `on_public_leaderboard`. `name` is the username. The first 20 rows (`PUBLIC_BOARD_SIZE`), cut at 20 rows even when a tie straddles the cut, and `me` holds the user's own row when it isn't among them.
+- **Nobody at 0 m** is listed, the user included, so every board is empty on Monday morning (the app shows a message).
+- **Ties share a rank** (1, 2, 2, 4); people with the same distance are listed alphabetically by the name shown.
+- **Not in the first demo** (decided 2026-12-03): Report a problem and reporting a username on the public board. They come back together before the app is published.
+
 ### Error codes
 
 **Generic codes**, which any route may return: `validation_error` (422, with `fields`), `not_found` (404: missing, removed, or owned by someone else), `unauthorized` (401: the app refreshes the token and retries once), `payload_too_large` (413: a body over `REQUEST_BODY_MAX_BYTES` in `limits.py`, 256 KB, refused from its `Content-Length` before it is read), `rate_limited` (429, `Retry-After`), `server_error` (500), `unavailable` (503). The specific codes below take their place where they exist.
@@ -378,17 +408,18 @@ SwimBuddy  id uuid (the connection, made by the backend), username str, display_
 
 | Code | Status | Route |
 | --- | --- | --- |
-| `profile_missing` | 404 | `GET /me/profile`: the account exists in Supabase but onboarding hasn't created the profile yet |
+| `profile_missing` | 404 | `GET /me/profile`: the account exists in Supabase but onboarding hasn't created the profile yet; also the Phase 2 import and leaderboard routes |
 | `username_taken` | 409 | `PUT` / `PATCH /me/profile` |
 | `health_swim_locked` | 409 | `PUT /me/swims/{uuid}` |
 | `planned_swim_already_logged` | 409 | `PUT /me/swims/{uuid}` |
 | `slot_not_found` · `slot_ended` · `slot_not_on_date` · `session_cancelled` · `starts_in_past` | 422 | `PUT /me/planned-swims/{uuid}`, `PUT /me/planned-series/{uuid}` (the app never offers these plans; the codes are a safety net) |
 | `already_planned` | 409 | the same two routes: the user already has a swim for that session; `data: {"scheduled_swim_id": uuid}` |
-| `id_conflict` | 409 | any create-only `PUT`: the id exists with a different body |
+| `id_conflict` | 409 | any create-only `PUT`: the id exists with a different body; `PUT /me/health-workouts/{uuid}`: the `swim_id` is already used |
 | `not_buddies` | 404 | `POST /me/planned-swims/{id}/invites` |
 | `invite_no_longer_available` | 404 | invite accept or decline |
 | `parts_not_joined` | 422 | `PUT /me/planned-swims/{uuid}` and `PUT /me/planned-series/{uuid}`: the sessions are not the same pool and date, they overlap, or a gap is over 15 minutes |
 | `user_not_found` | 404 | `POST /me/buddies` |
+| `not_on_board` | 409 | `GET /me/leaderboards/{board}`: the user hasn't turned that board on |
 | `cannot_add_yourself` | 422 | `POST /me/buddies` |
 | `already_buddies` · `request_already_sent` | 409 | `POST /me/buddies` (a request to someone who already asked you accepts theirs instead) |
 | `daily_limit_reached` | 429 | `POST /me/buddies` |

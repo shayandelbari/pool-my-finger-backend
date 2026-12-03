@@ -30,6 +30,9 @@ class SwimSessionBase(SQLModel):
     notes: str | None = Field(default=None, sa_type=sa.Text)
     # Pre-filled from Apple Health (Phase 2). Only the import route sets this true.
     is_health_kit: bool = False
+    # HealthKit's id for the workout an Apple Health swim came from. Unique per profile, so
+    # one workout is never imported twice. Only the import route sets it.
+    healthkit_uuid: UUID | None = Field(default=None, sa_type=sa.Uuid(as_uuid=True))
     # The whole workout. Empty is version 1 with no items, never null.
     workout: dict[str, Any] = Field(
         default_factory=lambda: {"version": 1, "items": []},
@@ -62,12 +65,22 @@ class SwimSession(SwimSessionBase, table=True):
         # RESTRICT would refuse it if the planned swim went first. A direct delete of a
         # logged planned swim is still refused; the API clears the link first.
         sa.UniqueConstraint("scheduled_swim_id", name="uq_swim_session_scheduled_swim"),
+        sa.UniqueConstraint(
+            "profile_id", "healthkit_uuid", name="uq_swim_session_profile_healthkit"
+        ),
         sa.ForeignKeyConstraint(
             ["profile_id", "scheduled_swim_id"],
             ["scheduled_swim.profile_id", "scheduled_swim.id"],
             name="fk_swim_session_scheduled_swim_same_user",
         ),
         sa.Index("ix_swim_session_profile_started", "profile_id", sa.desc("started_at")),
+        # The leaderboards add up Apple Health swims by week, across every profile.
+        sa.Index(
+            "ix_swim_session_health_started",
+            "started_at",
+            postgresql_where=sa.text("is_health_kit"),
+            sqlite_where=sa.text("is_health_kit"),
+        ),
     )
 
     id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))

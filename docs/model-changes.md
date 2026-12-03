@@ -10,6 +10,39 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-12-03: leaderboards and the Apple Health import
+
+Component: `db` · migration `c0a1user0019`.
+
+### `profile`: leaderboard opt-ins (`c0a1user0019`)
+
+**What:** two new columns, `on_leaderboards` and `on_public_leaderboard`, booleans, not
+null, default false. **Why:** Phase 2 has two weekly boards, Swim Buddies and public,
+each with its own opt-in (decided 2026-12-03; the domain model already had
+`onLeaderboards` and `onPublicLeaderboard`). **Effect:** existing profiles get both
+switches off.
+
+### `swim_session`: `healthkit_uuid` (`c0a1user0019`)
+
+**What:** a nullable UUID column, HealthKit's own id for the workout an Apple Health swim
+was imported from, with a unique `(profile_id, healthkit_uuid)`. Only the import route
+sets it. **Why:** the app can send the same workout more than once (a retry, two
+devices, a reinstall, the 90-day import), and a second copy would double that person's
+distance on the leaderboards and in their goals. A column on the swim was chosen over a
+separate `health_kit_workout` table (decided 2026-12-03, for the first demo): it blocks
+duplicates with nothing extra to maintain. **Trade-off:** the id goes with a deleted
+swim, so re-reading old workouts (a reinstall, the 90-day import) can bring a deleted
+Apple Health swim back. The iOS CLAUDE.md's "deleted marker" (section 8, item 4) is
+postponed. **Effect:** existing swims get null.
+
+### `swim_session`: partial index for the boards (`c0a1user0019`)
+
+**What:** `ix_swim_session_health_started` on `started_at`, only where `is_health_kit`.
+**Why:** the public board adds up every opted-in profile's Apple Health swims for the
+week; the existing index starts with `profile_id`. **Effect:** none on data.
+
+---
+
 ## 2026-11-30: a planned swim can cover more than one session
 
 Component: `db` · migration `c0a1user0018`.

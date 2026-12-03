@@ -22,6 +22,8 @@ class ProfilePatch(BaseModel):
     username: str | None = Field(default=None, min_length=1, max_length=USERNAME_MAX_LENGTH)
     display_name: str | None = None
     timezone: str | None = Field(default=None, min_length=1)
+    on_leaderboards: bool | None = None
+    on_public_leaderboard: bool | None = None
 
 
 class ProfileOut(BaseModel):
@@ -31,6 +33,9 @@ class ProfileOut(BaseModel):
     display_name: str | None
     timezone: str
     created_at: datetime
+    # Leaderboards (Phase 2): the two opt-ins.
+    on_leaderboards: bool
+    on_public_leaderboard: bool
 
 
 class UsernameAvailability(BaseModel):

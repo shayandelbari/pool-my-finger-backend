@@ -47,7 +47,7 @@ def put_profile(
 
 @router.patch("/me/profile", response_model=ProfileOut)
 def patch_profile(body: ProfilePatch, user: CurrentUserDep, session: SessionDep) -> ProfileOut:
-    """Change the username, display name, or timezone."""
+    """Change the username, display name, timezone, or the two leaderboard opt-ins."""
     profile = update_profile(session, user, body)
     session.commit()
     return profile

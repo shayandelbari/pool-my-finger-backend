@@ -309,33 +309,47 @@ classDiagram
   stays null: the C.Flo score is computed on every read by replaying the goal history and the
   swims that count (`app/cflo/`, formula in `api-contract.md`, decided 2026-12-01).
 
-## 6. Apple Health and leaderboards (Phase 2)
+## 6. Apple Health and leaderboards (Phase 2; decided 2026-12-03)
 
 | Class | Table | Status | Key attributes |
 |---|---|---|---|
-| HealthKitWorkout (was WearableWorkout) | — | Phase 2 | profile, healthKitUuid (unique), startedAt, endedAt, distanceMeters, session? (the SwimSession it pre-filled) |
-| LeaderboardEntry | — | derived | board (friends / public), weekStart (Monday; the same for everyone, Montréal time), profile, totalDistanceMeters, rank |
-| Profile (Phase 2 fields) | `profile` | Phase 2 | onLeaderboards, onPublicLeaderboard |
+| SwimSession (Phase 2 field) | `swim_session` | built 2026-12-03 | healthKitUuid? (HealthKit's workout id; unique per profile; only on Apple Health swims) |
+| LeaderboardEntry | — | derived, built 2026-12-03 | board (buddies / public), weekStart (Monday; the same for everyone, Montréal time), profile, name, distanceMeters, rank |
+| Profile (Phase 2 fields) | `profile` | built 2026-12-03 | onLeaderboards, onPublicLeaderboard |
 
 ```mermaid
 classDiagram
-  Profile "1" *-- "0..*" HealthKitWorkout : owns
-  HealthKitWorkout "0..1" -- "0..1" SwimSession : pre-fills
-  HealthKitWorkout ..> LeaderboardEntry : counts distance
+  Profile "1" *-- "0..*" SwimSession : owns
+  SwimSession ..> LeaderboardEntry : counts distance (Apple Health swims only)
   Profile ..> LeaderboardEntry : appears on
 ```
 
 - **Only four values sync** from Apple Health: the workout's id, start, end and distance.
-  They come from any device that writes swims to HealthKit.
+  They come from any device that writes swims to HealthKit. The app sends only workouts
+  a device recorded, never ones typed into the Health app by hand
+  (`HKMetadataKeyWasUserEntered`); those become ordinary logs.
 - **Heart rate isn't read at all** (decided 2026-11-21, after Brett's work on the app).
-- A workout's start and end **pre-fill a SwimSession** that the user completes. The link
-  to the workout is what marks a log as Apple Health, so leaderboards can tell it from a
-  manual log.
-- **Leaderboards rank total Apple Health distance for the week.** Logged swims don't count.
-  The friends board is the user's accepted SwimBuddies; the public board is everyone who
-  opted in. Joining is opt-in: `onLeaderboards` is the single switch to appear on and see
-  the friends board (iOS CLAUDE.md §7.8), and `onPublicLeaderboard` opts in to the public
-  board.
+- The import **creates the SwimSession** the workout pre-fills, with `is_health_kit`
+  true, HealthKit's workout id in `healthkit_uuid` and Health's distance and time in its
+  totals, locked. The user completes it (pool, notes, workout). The id is unique per
+  profile, so a workout is never imported twice while its swim exists. There is no
+  separate HealthKitWorkout table (decided 2026-12-03): a deleted Apple Health swim can
+  come back if old workouts are read again (a reinstall, the 90-day import).
+- **Two boards, this week only** (decided 2026-12-03): Swim Buddies (the user and their
+  accepted buddies) and public (everyone who opted in). Both rank total Apple Health
+  distance for the current week, Monday 00:00 to Monday 00:00 Montréal time, the same for
+  everyone. Logged swims don't count. Nothing is stored: each board is computed on
+  request from `swim_session`.
+- **Opt-in, two switches:** `onLeaderboards` to appear on and see the buddies board,
+  `onPublicLeaderboard` for the public board. Either, both or neither.
+- **Who is listed:** nobody at 0 m, the user included. Equal distances share a rank
+  (1, 2, 2, 4), listed alphabetically by the name shown. The buddies board lists everyone
+  who qualifies; the public board the top 20, plus the user's own row below them.
+- **Names:** the buddies board shows the display name, or the username. The public board
+  shows the username.
+- **Not in the first demo:** Report a problem, and reporting a username on the public
+  board (with a generated name while it's under review). They come back with Report a
+  problem, before the app is published.
 
 ## Not in the model
 
@@ -352,6 +366,14 @@ classDiagram
   changed week on every swim or goal change.
 
 ## Decisions
+
+- 2026-12-03 (Brett, leaderboards session): two weekly boards (Swim Buddies and public)
+  of Apple Health distance, computed on request, with two separate opt-ins. Public board:
+  usernames, the top 20 plus the user's own row. Nobody at 0 m; shared ranks. The Apple
+  Health import creates the locked swim log and stores HealthKit's workout id on it, so a
+  workout isn't imported twice (a column, not a HealthKitWorkout table). Month and
+  quarter boards are after Phase 2; reporting is not in the first demo. Migration
+  `c0a1user0019`.
 
 - 2026-12-01 (Brett): C.Flo's formula is decided and computed on request by replaying the
   goal history and the swims that count; `cflo.score` stays null, so no migration. Only

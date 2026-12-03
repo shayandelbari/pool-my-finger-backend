@@ -159,3 +159,16 @@ def test_profile_routes_require_a_token(signed_in: FakeKeySource):
 
     assert response.status_code == 401
     assert response.json()["code"] == "unauthorized"
+
+
+def test_the_leaderboard_switches_start_off_and_patch_turns_them_on(signed_in: FakeKeySource):
+    created = client.put("/v1/me/profile", headers=bearer(), json=profile_body())
+
+    patched = client.patch("/v1/me/profile", headers=bearer(), json={"on_public_leaderboard": True})
+
+    assert created.json()["on_leaderboards"] is False
+    assert created.json()["on_public_leaderboard"] is False
+    assert patched.status_code == 200
+    assert patched.json()["on_leaderboards"] is False
+    assert patched.json()["on_public_leaderboard"] is True
+    assert patched.json()["display_name"] == "Ada"

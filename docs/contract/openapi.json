@@ -242,7 +242,7 @@
           "profile"
         ],
         "summary": "Patch Profile",
-        "description": "Change the username, display name, or timezone.",
+        "description": "Change the username, display name, timezone, or the two leaderboard opt-ins.",
         "operationId": "patch_profile_v1_me_profile_patch",
         "requestBody": {
           "content": {
@@ -2229,6 +2229,112 @@
           }
         }
       }
+    },
+    "/v1/me/health-workouts/{healthkit_uuid}": {
+      "put": {
+        "tags": [
+          "apple health"
+        ],
+        "summary": "Put Health Workout",
+        "description": "Import one Apple Health swimming workout as a pre-filled swim log.\n\n201 when imported. A workout imported before answers 200 with its swim and changes\nnothing. The app sends only workouts recorded by a device, never ones typed into the\nHealth app by hand.",
+        "operationId": "put_health_workout_v1_me_health_workouts__healthkit_uuid__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "healthkit_uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Healthkit Uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthWorkoutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthWorkoutOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/leaderboards/{board}": {
+      "get": {
+        "tags": [
+          "leaderboards"
+        ],
+        "summary": "Get Board",
+        "description": "This week's board of Apple Health distance. 409 not_on_board until the user opts in.\n\nBuddies: you and your accepted Swim Buddies who opted in, everyone above 0 m. Public:\neveryone who opted in, the top rows plus your own row when it is lower.",
+        "operationId": "get_board_v1_me_leaderboards__board__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "board",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Board"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaderboardOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2272,6 +2378,14 @@
         ],
         "title": "AuthUser",
         "description": "The signed-in user, as stated by a verified access token."
+      },
+      "Board": {
+        "type": "string",
+        "enum": [
+          "buddies",
+          "public"
+        ],
+        "title": "Board"
       },
       "BuddyIn": {
         "properties": {
@@ -2797,6 +2911,78 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HealthWorkoutIn": {
+        "properties": {
+          "swim_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Swim Id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "distance_meters": {
+            "type": "integer",
+            "maximum": 50000.0,
+            "minimum": 0.0,
+            "title": "Distance Meters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "swim_id",
+          "started_at",
+          "ended_at",
+          "distance_meters"
+        ],
+        "title": "HealthWorkoutIn",
+        "description": "One swimming workout read from Apple Health on the phone.\n\n`swim_id` is the id the app makes for the swim log the import creates, so the app can\ncomplete that swim afterwards with `PUT /me/swims/{swim_id}`."
+      },
+      "HealthWorkoutOut": {
+        "properties": {
+          "healthkit_uuid": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Healthkit Uuid"
+          },
+          "swim_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Swim Id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "distance_meters": {
+            "type": "integer",
+            "title": "Distance Meters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "healthkit_uuid",
+          "swim_id",
+          "started_at",
+          "ended_at",
+          "distance_meters"
+        ],
+        "title": "HealthWorkoutOut",
+        "description": "The Apple Health swim the workout became."
+      },
       "InviteFrom": {
         "properties": {
           "username": {
@@ -2913,6 +3099,71 @@
           "unknown"
         ],
         "title": "Lanes"
+      },
+      "LeaderboardOut": {
+        "properties": {
+          "board": {
+            "$ref": "#/components/schemas/Board"
+          },
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardRow"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "me": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeaderboardRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "board",
+          "week_start",
+          "entries",
+          "me"
+        ],
+        "title": "LeaderboardOut"
+      },
+      "LeaderboardRow": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "distance_meters": {
+            "type": "integer",
+            "title": "Distance Meters"
+          },
+          "is_me": {
+            "type": "boolean",
+            "title": "Is Me"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "name",
+          "distance_meters",
+          "is_me"
+        ],
+        "title": "LeaderboardRow"
       },
       "LlmHealth": {
         "properties": {
@@ -3852,6 +4103,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "on_leaderboards": {
+            "type": "boolean",
+            "title": "On Leaderboards"
+          },
+          "on_public_leaderboard": {
+            "type": "boolean",
+            "title": "On Public Leaderboard"
           }
         },
         "type": "object",
@@ -3861,7 +4120,9 @@
           "email",
           "display_name",
           "timezone",
-          "created_at"
+          "created_at",
+          "on_leaderboards",
+          "on_public_leaderboard"
         ],
         "title": "ProfileOut"
       },
@@ -3902,6 +4163,28 @@
               }
             ],
             "title": "Timezone"
+          },
+          "on_leaderboards": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Leaderboards"
+          },
+          "on_public_leaderboard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Public Leaderboard"
           }
         },
         "type": "object",
