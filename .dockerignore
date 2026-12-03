@@ -1,5 +1,16 @@
+# Keep secrets out of the image (settings come from Fly secrets) and keep it small.
 fly.toml
 .git/
-__pycache__/
+.github/
+.env
+.env.*
+!.env.example
 .envrc
 .venv/
+__pycache__/
+*.py[oc]
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+tests/
+docs/
