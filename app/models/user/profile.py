@@ -41,6 +41,13 @@ class Profile(ProfileBase, table=True):
 
     id: UUID = Field(primary_key=True, sa_type=sa.Uuid(as_uuid=True))
     created_at: datetime = Field(default_factory=utc_now)
+    # Leaderboards (Phase 2): two separate opt-ins, both off until the user turns them on.
+    on_leaderboards: bool = Field(
+        default=False, sa_column_kwargs={"server_default": sa.text("false")}
+    )
+    on_public_leaderboard: bool = Field(
+        default=False, sa_column_kwargs={"server_default": sa.text("false")}
+    )
 
 
 class ProfilePublic(ProfileBase):

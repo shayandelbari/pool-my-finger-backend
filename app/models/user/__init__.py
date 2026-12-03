@@ -1,8 +1,9 @@
 """Tables the API writes for a signed-in user.
 
 Profile is the Supabase Auth user. Around it: Swim Buddy connections, planned swims
-(with weekly repeats, groups and buddy invites), logged swims, weekly goal changes,
-C.Flo scores, in-app notices, and the Google Calendar connection.
+(with weekly repeats, groups and buddy invites), logged swims (some imported from Apple
+Health), weekly goal changes, C.Flo scores, in-app notices, and the Google Calendar
+connection.
 """
 
 from app.models.user.calendar_connection import CalendarConnection, CalendarStatus

@@ -7,7 +7,9 @@ from app.routers import (
     calendar,
     goals,
     health,
+    healthkit,
     invites,
+    leaderboards,
     me,
     notices,
     plans,
@@ -34,6 +36,8 @@ api.include_router(calendar.router)
 api.include_router(calendar.swims)
 api.include_router(plans.router)
 api.include_router(pools.router)
+api.include_router(healthkit.router)
+api.include_router(leaderboards.router)
 
 app.include_router(health.router)
 app.include_router(api)

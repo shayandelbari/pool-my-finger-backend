@@ -54,6 +54,10 @@ def update_profile(session: Session, user: AuthUser, body: ProfilePatch) -> Prof
         profile.username = body.username
     if "display_name" in sent:
         profile.display_name = body.display_name
+    if "on_leaderboards" in sent and body.on_leaderboards is not None:
+        profile.on_leaderboards = body.on_leaderboards
+    if "on_public_leaderboard" in sent and body.on_public_leaderboard is not None:
+        profile.on_public_leaderboard = body.on_public_leaderboard
     session.add(profile)
     session.flush()
     return _out(profile, user.email)
@@ -107,4 +111,6 @@ def _out(profile: Profile, email: str | None) -> ProfileOut:
         display_name=profile.display_name,
         timezone=profile.timezone,
         created_at=profile.created_at,
+        on_leaderboards=profile.on_leaderboards,
+        on_public_leaderboard=profile.on_public_leaderboard,
     )

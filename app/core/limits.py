@@ -48,3 +48,10 @@ SHORTEN_NOTICE_HOURS = 48
 CALENDAR_SYNC_MIN_SECONDS = 60
 # GET /me/calendar/busy refuses a window longer than this.
 CALENDAR_BUSY_MAX_DAYS = 84
+
+# Apple Health import. A workout outside these is refused with 422.
+HEALTH_WORKOUT_DISTANCE_MAX = 50_000
+HEALTH_WORKOUT_DURATION_MAX = 8 * 60 * 60
+
+# The public leaderboard lists this many rows, plus the caller's own row when it is lower.
+PUBLIC_BOARD_SIZE = 20
