@@ -7,6 +7,14 @@ app = 'flowt'
 primary_region = 'yyz'
 
 [build]
+
+# Bring the production database (the flowt Supabase project, from the DB_* secrets) up to
+# date before each new version goes live. It runs in a temporary Machine with the new
+# image; if a migration fails, the deploy stops and the old version keeps running.
+# The development database is migrated by hand, as before (uv run alembic upgrade head).
+[deploy]
+  release_command = 'alembic upgrade head'
+
 [env]
   ENVIRONMENT = 'production'
 
