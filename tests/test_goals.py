@@ -1,7 +1,7 @@
 """Goal routes and the Monday a week starts on."""
 
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +13,7 @@ from app.goals.weeks import week_start
 from app.main import app
 from app.models.user.profile import Profile
 from app.routers.goals import goal_now
+from app.routers.swims import swim_now
 from tests.jwt_helpers import USER_ID, FakeKeySource, make_token, make_verifier, new_private_key
 from tests.models.test_user_models import add_auth_user
 
@@ -131,10 +132,7 @@ def test_a_swim_updates_this_weeks_progress(signed_in: Session):
     saved = client.put(
         f"/v1/me/swims/{SWIM_ID}",
         headers=bearer(),
-        json={
-            "started_at": (NOW - timedelta(hours=1)).isoformat(),
-            "workout": {"version": 1, "items": []},
-        },
+        json=_swim(NOW - timedelta(hours=1), meters=400),
     )
     current = client.get("/v1/me/goal", headers=bearer())
     history = client.get("/v1/me/goals", headers=bearer())
@@ -143,7 +141,8 @@ def test_a_swim_updates_this_weeks_progress(signed_in: Session):
     assert saved.status_code == 201
     assert current.json()["value_achieved"] == 1
     assert history.json() == []
-    assert scores.json() == [{"week_start": "2026-11-30", "score": None}]
+    # C.Flo only scores finished weeks; this is the first one (tests/test_cflo.py).
+    assert scores.json() == []
 
 
 def test_deleting_the_swim_returns_progress_to_zero(signed_in: Session):
@@ -174,3 +173,109 @@ def test_deleting_the_swim_returns_progress_to_zero(signed_in: Session):
     client.delete(f"/v1/me/swims/{SWIM_ID}", headers=bearer())
 
     assert client.get("/v1/me/goal", headers=bearer()).json()["value_achieved"] == 0
+
+
+def test_only_swims_that_count_add_to_the_goal(signed_in: Session):
+    client.put(
+        "/v1/me/goal",
+        headers=bearer(),
+        json={"id": str(GOAL_ID), "type": "frequency", "goal_value": 3},
+    )
+    # Monday morning in Montréal: a 200 m swim is too short to count.
+    morning = NOW - timedelta(hours=3)
+    swims = [
+        (morning, 200),
+        (morning + timedelta(minutes=10), 400),
+        # Starts 10 minutes after the last one: no hour's break, so it doesn't count.
+        (morning + timedelta(minutes=20), 400),
+        (morning + timedelta(hours=2), 400),
+    ]
+    for index, (started, meters) in enumerate(swims):
+        swim_id = UUID(f"60000000-0000-0000-0000-0000000001{index:02d}")
+        client.put(f"/v1/me/swims/{swim_id}", headers=bearer(), json=_swim(started, meters))
+
+    assert client.get("/v1/me/goal", headers=bearer()).json()["value_achieved"] == 2
+
+
+def test_a_swim_with_no_workout_doesnt_count(signed_in: Session):
+    client.put(
+        "/v1/me/goal",
+        headers=bearer(),
+        json={"id": str(GOAL_ID), "type": "frequency", "goal_value": 3},
+    )
+    saved = client.put(
+        f"/v1/me/swims/{SWIM_ID}",
+        headers=bearer(),
+        json={
+            "started_at": (NOW - timedelta(hours=1)).isoformat(),
+            "workout": {"version": 1, "items": []},
+        },
+    )
+
+    assert saved.status_code == 201
+    assert client.get("/v1/me/goal", headers=bearer()).json()["value_achieved"] == 0
+
+
+def _swim(started: datetime, meters: int) -> dict:
+    return {
+        "started_at": started.isoformat(),
+        "workout": {
+            "version": 1,
+            "items": [
+                {
+                    "type": "exercise",
+                    "id": str(uuid4()),
+                    "stroke": "front_crawl",
+                    "distance_meters": meters,
+                }
+            ],
+        },
+    }
+
+
+def test_a_goal_set_on_saturday_has_a_shortened_first_week(signed_in: Session):
+    # Saturday 5 December 2026, 10:00 in Montréal: two days left in the week.
+    saturday = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
+    app.dependency_overrides[goal_now] = lambda: saturday
+    client.put(
+        "/v1/me/goal",
+        headers=bearer(),
+        json={"id": str(GOAL_ID), "type": "frequency", "goal_value": 5},
+    )
+    this_week = client.get("/v1/me/goal", headers=bearer()).json()
+
+    app.dependency_overrides[goal_now] = lambda: saturday + timedelta(days=2)
+    next_week = client.get("/v1/me/goal", headers=bearer()).json()
+
+    assert this_week["goal"]["goal_value"] == 5
+    assert this_week["week_target"] == 1
+    assert next_week["week_start"] == "2026-12-07"
+    assert next_week["week_target"] == 5
+
+
+def test_past_weeks_carry_their_target(signed_in: Session):
+    saturday = datetime(2026, 12, 5, 15, 0, tzinfo=UTC)
+    app.dependency_overrides[goal_now] = lambda: saturday
+    app.dependency_overrides[swim_now] = lambda: saturday
+    client.put(
+        "/v1/me/goal",
+        headers=bearer(),
+        json={"id": str(GOAL_ID), "type": "frequency", "goal_value": 5},
+    )
+    client.put(
+        f"/v1/me/swims/{SWIM_ID}",
+        headers=bearer(),
+        json=_swim(saturday - timedelta(hours=1), meters=400),
+    )
+
+    app.dependency_overrides[goal_now] = lambda: saturday + timedelta(days=2)
+    history = client.get("/v1/me/goals", headers=bearer()).json()
+
+    assert history == [
+        {
+            "week_start": "2026-11-30",
+            "goal": history[0]["goal"],
+            "value_achieved": 1,
+            "week_target": 1,
+        }
+    ]

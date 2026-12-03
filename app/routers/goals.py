@@ -5,10 +5,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from app.cflo.service import read_cflo
 from app.core.auth import CurrentUserDep
 from app.core.db import SessionDep
 from app.core.limits import CFLO_WEEKS, GOAL_HISTORY_WEEKS
-from app.goals.service import read_cflo, read_current, read_history, save_goal
+from app.goals.service import read_current, read_history, save_goal
 from app.goals.wire import CFloWeek, CurrentGoal, GoalIn, GoalOut, GoalWeek
 
 router = APIRouter(prefix="/me", tags=["goals"])
@@ -62,5 +63,5 @@ def get_cflo(
     now: Annotated[datetime, Depends(goal_now)],
     weeks: Annotated[int, Query(ge=1, le=52)] = CFLO_WEEKS,
 ) -> list[CFloWeek]:
-    """Stored C.Flo weeks, oldest first. The score stays empty until a formula exists."""
+    """C.Flo for the last finished weeks, oldest first. The current week isn't included."""
     return read_cflo(session, user, weeks=weeks, now=now)
