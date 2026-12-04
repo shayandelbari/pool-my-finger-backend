@@ -1,4 +1,6 @@
 # The scraper (app/scraper): every hour, check the pages that are due and import changes.
+# The import also rewrites the Google Calendar events of swims at the pools it changed;
+# retrying failed calendar writes and reading users' changes is the Calendar workflow's job.
 # Each page has its own next check time (app/scraper/policy.py), so most runs fetch a
 # handful of pages. /health/scraper reports pages 3 hours overdue, i.e. missed runs.
 #
@@ -26,6 +28,10 @@ jobs:
       DB_HOST: ${{ secrets.DB_HOST }}
       DB_USER: ${{ secrets.DB_USER }}
       DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      # Google Calendar, for the events the import rewrites. Without them it skips that part.
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      CALENDAR_TOKEN_KEY: ${{ secrets.CALENDAR_TOKEN_KEY }}
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v8.3.1
@@ -38,4 +44,4 @@ jobs:
         run: uv run python -m app.scraper check --minutes 20
       - name: Import changed pages and model-read notes
         if: ${{ !cancelled() }} # also after a check that stopped early: keep what it fetched
-        run: uv run python -m app.scraper import
+        run: uv run python -m app.scraper import # also marks the events of affected swims

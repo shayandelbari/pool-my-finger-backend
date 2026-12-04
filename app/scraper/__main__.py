@@ -76,6 +76,7 @@ def import_(force: list[str]) -> int:
     with Session(get_engine()) as session:
         report = run_import(session, force=force)
         session.commit()
+    _tell_calendars(report.changed_pool_ids)
     for outcome in report.outcomes:
         if outcome.result == "held":
             print(f"HELD {outcome.source_id}: {outcome.detail}")
@@ -83,6 +84,32 @@ def import_(force: list[str]) -> int:
         print(f"DROPPED {dropped}")
     print(", ".join(f"{name}: {count}" for name, count in report.summary().items()))
     return 0
+
+
+def _tell_calendars(pool_ids: set[int]) -> None:
+    """Rewrite the Google events of future swims at the pools this import changed.
+
+    Runs after the import is committed: a calendar problem never undoes an import, and
+    writes that fail wait in the calendar outbox for `python -m app.calendar retry`.
+    """
+    from sqlmodel import Session
+
+    from app.calendar.google import GoogleCalendar
+    from app.calendar.service import configured, refresh_pools
+    from app.core.config import get_settings
+    from app.core.db import get_engine
+    from app.models._columns import utc_now
+
+    settings = get_settings()
+    if not pool_ids or not configured(settings):
+        return
+    key = settings.calendar_token_key.get_secret_value()
+    with Session(get_engine()) as session:
+        calendar = refresh_pools(
+            session, pool_ids, port=GoogleCalendar(settings), key=key, now=utc_now()
+        )
+        session.commit()
+    print("calendar: " + ", ".join(f"{k}: {v}" for k, v in calendar.summary().items()))
 
 
 def main(argv: list[str] | None = None) -> int:

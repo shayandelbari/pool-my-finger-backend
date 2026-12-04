@@ -161,6 +161,7 @@ def test_nothing_to_do_when_the_page_did_not_change(session: Session):
     session.refresh(pool)
     assert pool.last_verified_at == tomorrow  # checked again, so verified again
     assert pool.updated_at == updated_at  # ...but not changed
+    assert report.changed_pool_ids == set()  # nothing for planned swims' calendars
 
 
 def test_changed_page_replaces_the_schedule_instead_of_adding_to_it(session: Session):
@@ -171,6 +172,7 @@ def test_changed_page_replaces_the_schedule_instead_of_adding_to_it(session: Ses
     report = sync(session, site, when=NOW + timedelta(days=1))
 
     assert report.summary()["imported"] == 1
+    assert report.changed_pool_ids == {pool.id}  # its planned swims' events get rewritten
     assert count(session, Pool) == 1 and count(session, SwimPeriod) == 1
     slots = session.exec(select(SwimSlot)).all()
     assert len(slots) == 30 and not any(slot.is_cancelled for slot in slots)
@@ -203,6 +205,7 @@ def test_page_that_lost_its_timetable_is_held_and_the_old_data_stays(session: Se
 
     (outcome,) = report.outcomes
     assert outcome.result == "held"
+    assert report.changed_pool_ids == set()
     assert outcome.detail.startswith("timetable shrank from 30 slots to 0")
     assert count(session, SwimSlot) == 30  # yesterday's data is still served
     target_snapshot = session.exec(

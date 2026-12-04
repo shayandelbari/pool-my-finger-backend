@@ -35,6 +35,8 @@ class ImportReport:
     still_held: int = 0  # held earlier, and nobody has cleared them
     notes_applied: int = 0  # pools whose free-text reading was applied
     notes_dropped: list[str] = field(default_factory=list)  # claims the page didn't back up
+    # Pools whose schedule or notes changed in this run, so planned swims there can be told.
+    changed_pool_ids: set[int] = field(default_factory=set)
 
     def summary(self) -> dict[str, int]:
         imported = sum(1 for outcome in self.outcomes if outcome.result == "imported")
@@ -73,7 +75,11 @@ def import_pending(
         elif snapshot.import_error is not None and not forced:
             report.still_held += 1
         else:
-            report.outcomes.append(_import_one(session, snapshot, target.source_id, forced, now))
+            outcome = _import_one(session, snapshot, target.source_id, forced, now)
+            report.outcomes.append(outcome)
+            imported = catalog.pool_by_source_id(session, target.source_id)
+            if outcome.result == "imported" and imported is not None and imported.id is not None:
+                report.changed_pool_ids.add(imported.id)
     import_notes(session, report, now=now)
     return report
 
@@ -144,4 +150,5 @@ def import_notes(session: Session, report: ImportReport, *, now: datetime | None
             snapshot.notes_imported_at = now
             session.add(snapshot)
         report.notes_applied += 1
+        report.changed_pool_ids.add(pool.id)
         report.notes_dropped += [f"{target.source_id}: {problem}" for problem in dropped]
