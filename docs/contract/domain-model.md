@@ -188,7 +188,7 @@ classDiagram
 |---|---|---|---|
 | CalendarConnection | `calendar_connection` | built | profile (primary key; FK, on delete cascade), googleAccountEmail, googleSubject (Google's `sub`), calendarId (the dedicated "Pool My Finger" calendar), refreshTokenEncrypted, grantedScopes, syncToken?, lastSyncedAt?, status (active / needs_reconnect), connectedAt, updatedAt |
 | CalendarOutbox | `calendar_outbox` | built | id (UUID made by the backend), profile, swimId (no FK: a delete outlives the swim), eventId, action (upsert / delete), attempts, nextAttemptAt, lastError?, createdAt |
-| GoogleCalendarPort | — | interface | createCalendar(), deleteCalendar(id), upsertEvent(event), deleteEvent(id), listChanges(syncToken), freeBusy(from, to) |
+| GoogleCalendarPort | — | interface | createCalendar(), calendarExists(id), deleteCalendar(id), upsertEvent(event), deleteEvent(id), listChanges(syncToken), freeBusy(from, to) |
 | SwimEvent | — | derived | the Google event built from a ScheduledSwim and its schedule status: id, title, start, end, location, description, `pmf_swim_id` |
 | BusyInterval | — | value | start, end |
 
@@ -234,10 +234,12 @@ classDiagram
 - **When PMF writes:** in the request that plans, changes or cancels a swim (cancelling
   deletes its event); after each scraper import, for swims whose status changed; and in the
   daily series job, for the rows it adds or moves. A write that fails goes to
-  `calendar_outbox` and is retried. The swim is saved either way: our database is the plan.
+  `calendar_outbox` and is retried every 15 minutes (the Calendar workflow), waiting
+  longer after each failure. The swim is saved either way: our database is the plan.
 - **Sync, Google → PMF** (2026-11-29): the backend lists what changed in the PMF calendar
   since `syncToken` (Google's incremental sync, which includes deleted events). It runs when
-  the app calls `POST /me/calendar/sync` on opening and after each scraper run. No push
+  the app calls `POST /me/calendar/sync` on opening and every 15 minutes (the Calendar
+  workflow). No push
   channels (`events.watch`): they need a public webhook. For an event of a future swim:
   - **deleted by the user** → `calendarState = removed_by_user` and a
     `calendar_event_deleted` notice, "Cancel the swim too?". Answers: cancel the swim,

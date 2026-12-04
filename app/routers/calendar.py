@@ -63,10 +63,11 @@ def delete_connection(
     session: SessionDep,
     port: PortDep,
     key: KeyDep,
+    now: Annotated[datetime, Depends(calendar_now)],
     remove_calendar: Annotated[bool, Query()] = False,
 ) -> None:
     """Revoke the token. Delete the Pool My Finger calendar only when asked."""
-    disconnect(session, user, remove_calendar=remove_calendar, port=port, key=key)
+    disconnect(session, user, remove_calendar=remove_calendar, port=port, key=key, now=now)
     session.commit()
 
 

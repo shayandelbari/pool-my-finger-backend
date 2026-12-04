@@ -1,6 +1,6 @@
 """Google Calendar behind a fake port. Nothing here calls Google."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 import pytest
@@ -17,18 +17,22 @@ from app.calendar.port import (
     GoogleAccount,
     InvalidAuthCode,
 )
+from app.calendar.service import refresh_pools, retry_outbox, sync_all
 from app.core.auth import get_token_verifier
 from app.core.db import get_session
+from app.core.tokens import AuthUser
 from app.main import app
+from app.models.pool.pool import Pool
 from app.models.user.calendar_connection import CalendarConnection
 from app.models.user.calendar_outbox import CalendarOutbox
 from app.models.user.notification import Notification
 from app.models.user.profile import Profile
+from app.models.user.scheduled_swim import ScheduledSwim
 from app.routers.calendar import calendar_key, calendar_now, get_calendar_port
 from app.routers.plans import plan_now
 from tests.jwt_helpers import USER_ID, FakeKeySource, make_token, make_verifier, new_private_key
 from tests.models.test_user_models import add_auth_user
-from tests.test_plans import NOW, SWIM_ID, _body, _slot
+from tests.test_plans import NOW, SWIM_ID, _add_slot, _at, _body, _slot, _slot_id
 
 client = TestClient(app)
 private_key = new_private_key()
@@ -51,6 +55,9 @@ class FakeCalendar:
         self.fail: str | None = None
         self.changes_result: tuple[list[EventChange], str] = ([], "sync-1")
         self.busy_result: list[BusySpan] = []
+        self.calendars = 0
+        self.still_exists = True
+        self.events: list = []
 
     def exchange(self, code: str) -> GoogleAccount:
         self.calls.append(("exchange", code))
@@ -62,7 +69,12 @@ class FakeCalendar:
 
     def create_calendar(self, refresh_token: str) -> str:
         self.calls.append(("create", refresh_token))
-        return "cal-1"
+        self.calendars += 1
+        return f"cal-{self.calendars}"
+
+    def calendar_exists(self, refresh_token: str, calendar_id: str) -> bool:
+        self.calls.append(("exists", calendar_id))
+        return self.still_exists
 
     def revoke(self, refresh_token: str) -> None:
         self.calls.append(("revoke", refresh_token))
@@ -74,6 +86,7 @@ class FakeCalendar:
         self.calls.append(("upsert", event.event_id))
         if self.fail == "upsert":
             raise CalendarUnavailable
+        self.events.append(event)
 
     def delete_event(self, refresh_token: str, calendar_id: str, event_id: str) -> None:
         self.calls.append(("delete-event", event_id))
@@ -230,3 +243,179 @@ def test_deleting_the_account_revokes_the_connection(signed_in):
     assert deleted.status_code == 204
     assert ("revoke", "refresh-secret") in fake.calls
     assert client.get("/v1/me/calendar/connection", headers=bearer()).status_code == 404
+
+
+def _plan(session: Session, swim_id: UUID = SWIM_ID, day: date = date(2026, 11, 30)) -> None:
+    planned = client.put(
+        f"/v1/me/planned-swims/{swim_id}", headers=bearer(), json=_body(session, day, 12, 13)
+    )
+    assert planned.status_code == 201
+
+
+def test_the_event_carries_the_pool_address(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    _plan(session)
+
+    assert fake.events[-1].location == "1 rue Example"
+    assert fake.events[-1].title == "Swim · Aviron"
+
+
+def test_reconnecting_the_same_account_keeps_its_calendar(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    _plan(session)
+    row = session.get(CalendarConnection, USER_ID)
+    assert row is not None
+    row.status = "needs_reconnect"
+    session.add(
+        Notification(
+            id=UUID("80000000-0000-0000-0000-000000000001"),
+            profile_id=USER_ID,
+            kind="calendar_needs_reconnect",
+            message="Reconnect Google Calendar.",
+            created_at=NOW,
+        )
+    )
+    session.commit()
+
+    _connect()
+    session.refresh(row)
+    notice = session.exec(select(Notification)).one()
+
+    assert row.calendar_id == "cal-1"
+    assert row.status == "active"
+    assert fake.calendars == 1
+    assert ("exists", "cal-1") in fake.calls
+    assert notice.resolved_at is not None
+
+
+def test_a_deleted_calendar_or_another_account_gets_a_new_calendar(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    _plan(session)
+    fake.still_exists = False
+    _connect()
+    row = session.get(CalendarConnection, USER_ID)
+    assert row is not None and row.calendar_id == "cal-2"
+
+    fake.account = GoogleAccount(
+        email="ben@example.com", subject="other-sub", refresh_token="other-secret", scopes=SCOPES
+    )
+    _connect()
+    session.refresh(row)
+    swim = session.get(ScheduledSwim, SWIM_ID)
+
+    assert row.calendar_id == "cal-3"
+    assert row.google_account_email == "ben@example.com"
+    assert ("revoke", "refresh-secret") in fake.calls  # the first account's grant
+    assert swim is not None and swim.calendar_state == "synced"  # written to the new one
+
+
+def test_disconnecting_resets_the_swims_and_drops_waiting_writes(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    fake.fail = "upsert"
+    _plan(session)
+    assert session.exec(select(CalendarOutbox)).all()
+
+    deleted = client.delete("/v1/me/calendar/connection", headers=bearer())
+    swim = client.get("/v1/me/planned-swims", headers=bearer()).json()["items"][0]
+
+    assert deleted.status_code == 204
+    assert swim["calendar_state"] == "none"
+    assert session.exec(select(CalendarOutbox)).all() == []
+
+
+def test_retrying_the_outbox_writes_waits_longer_and_drops_what_is_gone(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    fake.fail = "upsert"
+    _plan(session)
+    user = AuthUser(id=USER_ID)
+
+    failed = retry_outbox(session, port=fake, key=KEY, now=NOW)
+    job = session.exec(select(CalendarOutbox)).one()
+    assert failed.failed == 1
+    assert job.attempts == 1
+    assert job.next_attempt_at == NOW + timedelta(minutes=2)
+
+    not_due = retry_outbox(session, port=fake, key=KEY, now=NOW + timedelta(minutes=1))
+    assert not_due.summary() == {"written": 0, "failed": 0, "waiting": 0, "dropped": 0}
+
+    fake.fail = None
+    written = retry_outbox(session, port=fake, key=KEY, now=NOW + timedelta(minutes=3))
+    swim = session.get(ScheduledSwim, SWIM_ID)
+    assert written.written == 1
+    assert swim is not None and swim.calendar_state == "synced"
+    assert session.exec(select(CalendarOutbox)).all() == []
+
+    fake.fail = "upsert"
+    client.delete(f"/v1/me/planned-swims/{SWIM_ID}", headers=bearer())
+    session.add(
+        CalendarOutbox(
+            id=UUID("80000000-0000-0000-0000-000000000002"),
+            profile_id=user.id,
+            swim_id=SWIM_ID,
+            event_id=event_id_for(SWIM_ID),
+            action="upsert",
+            next_attempt_at=NOW,
+        )
+    )
+    session.flush()
+    dropped = retry_outbox(session, port=fake, key=KEY, now=NOW + timedelta(minutes=4))
+    assert dropped.dropped == 1
+
+
+def test_an_import_rewrites_the_events_at_the_pools_it_changed(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    _plan(session)
+    pool = session.exec(select(Pool)).one()
+    assert pool.id is not None
+    before = len(fake.events)
+
+    report = refresh_pools(session, {pool.id}, port=fake, key=KEY, now=NOW)
+    elsewhere = refresh_pools(session, {pool.id + 1}, port=fake, key=KEY, now=NOW)
+
+    assert report.written == 1
+    assert len(fake.events) == before + 1
+    assert elsewhere.written == 0
+
+
+def test_a_swim_across_back_to_back_sessions_is_rewritten_once(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    first = _slot_id(session)
+    second = _add_slot(session, time(13, 0), time(14, 0))
+    planned = client.put(
+        f"/v1/me/planned-swims/{SWIM_ID}",
+        headers=bearer(),
+        json={
+            "slot_ids": [first, second],
+            "starts_at": _at(date(2026, 11, 30), 12).isoformat(),
+            "ends_at": _at(date(2026, 11, 30), 13, 30).isoformat(),
+        },
+    )
+    pool = session.exec(select(Pool)).one()
+    assert planned.status_code == 201 and pool.id is not None
+    before = len(fake.events)
+
+    report = refresh_pools(session, {pool.id}, port=fake, key=KEY, now=NOW)
+
+    assert report.written == 1
+    assert len(fake.events) == before + 1
+    assert fake.events[-1].location == "1 rue Example"
+
+
+def test_syncing_every_connection(signed_in):
+    session, fake, _clock = signed_in
+    _connect()
+    _plan(session)
+    fake.changes_result = ([EventChange(event_id=event_id_for(SWIM_ID), deleted=True)], "s-2")
+
+    report = sync_all(session, port=fake, key=KEY, now=NOW + timedelta(minutes=5))
+    swim = session.get(ScheduledSwim, SWIM_ID)
+
+    assert report.written == 1
+    assert swim is not None and swim.calendar_state == "removed_by_user"

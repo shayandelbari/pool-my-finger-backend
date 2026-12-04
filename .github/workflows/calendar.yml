@@ -1,0 +1,46 @@
+# Google Calendar (app/calendar): every 15 minutes, retry the event writes that failed and
+# read the events users deleted or moved in their Pool My Finger calendar.
+# Kept apart from the Scraper workflow so a slow or failing Google doesn't eat into the
+# scraper's time or turn its runs red, and retries aren't limited to once an hour.
+# Rewriting events after an import stays in the Scraper workflow: it needs the pools that
+# import changed.
+#
+# Without the three Google secrets every step prints "not configured" and does nothing.
+# Scheduled workflows only run from the default branch (master), and GitHub pauses them
+# after 60 days without commits to the repository.
+name: Calendar
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *" # every 15 minutes, off the busy quarter hours
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calendar # one run at a time, so a queued write is never tried twice at once
+  cancel-in-progress: false
+
+jobs:
+  calendar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: # DB_PORT and DB_DATABASE keep their defaults (5432, postgres)
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+      CALENDAR_TOKEN_KEY: ${{ secrets.CALENDAR_TOKEN_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v8.3.1
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Retry queued Google Calendar writes
+        run: uv run python -m app.calendar retry
+      - name: Read events users deleted or moved in Google Calendar
+        if: ${{ !cancelled() }} # also after a failed retry: sync doesn't depend on it
+        run: uv run python -m app.calendar sync

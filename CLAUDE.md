@@ -69,6 +69,8 @@ uv run python -m app.scraper check --limit 5         # fetch + parse due pages (
 uv run python -m app.scraper import                  # copy changed pages into the catalog tables
 uv run python -m app.llm work --minutes 8            # run queued model jobs (needs a Gemini key)
 uv run python -m app.llm status                      # queue depth and today's quota use
+uv run python -m app.calendar retry                   # retry queued Google Calendar writes
+uv run python -m app.calendar sync                    # read events users deleted or moved
 uv run python -m app.scraper build-seeds tests/fixtures/montreal/listing/*.html  # rebuild seeds
 ```
 

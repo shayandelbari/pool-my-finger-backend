@@ -38,6 +38,9 @@ class GoogleCalendar:
                 "client_id": self._client_id,
                 "client_secret": self._secret,
                 "grant_type": "authorization_code",
+                # The code comes from the iOS app's GoogleSignIn, not a web redirect: Google
+                # wants an empty redirect_uri for that.
+                "redirect_uri": "",
             },
         )
         refresh = token.get("refresh_token")
@@ -68,11 +71,31 @@ class GoogleCalendar:
     def revoke(self, refresh_token: str) -> None:
         self._form(_REVOKE_URL, {"token": refresh_token})
 
+    def calendar_exists(self, refresh_token: str, calendar_id: str) -> bool:
+        access = self._access(refresh_token)
+        response = self._send("GET", f"{_CALENDARS}/{calendar_id}", access)
+        if response.status_code in (404, 410):
+            return False
+        _check(response)
+        return True
+
     def delete_calendar(self, refresh_token: str, calendar_id: str) -> None:
-        self._json("DELETE", f"{_CALENDARS}/{calendar_id}", refresh_token)
+        access = self._access(refresh_token)
+        response = self._send("DELETE", f"{_CALENDARS}/{calendar_id}", access)
+        if response.status_code not in (404, 410):  # already gone counts as done
+            _check(response)
 
     def upsert(self, refresh_token: str, calendar_id: str, event: SwimEvent) -> None:
+        """Create the event with our own id, or replace it when Google already has that id.
+
+        PUT on an id Google doesn't know answers 404, so creating goes through POST. An
+        event the user deleted keeps its id in Google (as cancelled): POST answers 409, and
+        the PUT with status "confirmed" brings it back.
+        """
+        access = self._access(refresh_token)
         body = {
+            "id": event.event_id,
+            "status": "confirmed",
             "summary": event.title,
             "description": event.description,
             "location": event.location,
@@ -80,41 +103,52 @@ class GoogleCalendar:
             "end": {"dateTime": event.ends_at.isoformat()},
             "extendedProperties": {"private": {"pmf_swim_id": str(event.swim_id)}},
         }
-        self._json(
-            "PUT",
-            f"{_CALENDARS}/{calendar_id}/events/{event.event_id}",
-            refresh_token,
-            json=body,
+        created = self._send("POST", f"{_CALENDARS}/{calendar_id}/events", access, json=body)
+        if created.status_code != 409:
+            _check(created)
+            return
+        replaced = self._send(
+            "PUT", f"{_CALENDARS}/{calendar_id}/events/{event.event_id}", access, json=body
         )
+        _check(replaced)
 
     def delete_event(self, refresh_token: str, calendar_id: str, event_id: str) -> None:
-        self._json("DELETE", f"{_CALENDARS}/{calendar_id}/events/{event_id}", refresh_token)
+        access = self._access(refresh_token)
+        response = self._send("DELETE", f"{_CALENDARS}/{calendar_id}/events/{event_id}", access)
+        if response.status_code not in (404, 410):  # already gone counts as done
+            _check(response)
 
     def changes(
         self, refresh_token: str, calendar_id: str, sync_token: str | None
     ) -> tuple[list[EventChange], str]:
-        params: dict[str, str] = {"showDeleted": "true"}
-        if sync_token:
-            params["syncToken"] = sync_token
-        payload = self._json(
-            "GET", f"{_CALENDARS}/{calendar_id}/events", refresh_token, params=params
-        )
+        """Every changed event since sync_token, across all pages.
+
+        Google sends nextSyncToken only on the last page. An expired sync token answers
+        410: then the whole calendar is listed again, which is safe because applying a
+        change twice does nothing.
+        """
+        access = self._access(refresh_token)
+        url = f"{_CALENDARS}/{calendar_id}/events"
         found: list[EventChange] = []
-        for item in payload.get("items", []):
-            if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+        page_token: str | None = None
+        while True:
+            params: dict[str, str] = {"showDeleted": "true"}
+            if sync_token:
+                params["syncToken"] = sync_token
+            if page_token:
+                params["pageToken"] = page_token
+            response = self._send("GET", url, access, params=params)
+            if response.status_code == 410 and sync_token:
+                sync_token, page_token, found = None, None, []
                 continue
-            start = _moment(item.get("start"))
-            end = _moment(item.get("end"))
-            found.append(
-                EventChange(
-                    event_id=item["id"],
-                    deleted=item.get("status") == "cancelled",
-                    starts_at=start,
-                    ends_at=end,
-                )
-            )
-        token = payload.get("nextSyncToken")
-        return found, token if isinstance(token, str) else (sync_token or "")
+            payload = _body(_check(response))
+            found += [_change(item) for item in payload.get("items", []) if _is_event(item)]
+            next_page = payload.get("nextPageToken")
+            if isinstance(next_page, str) and next_page:
+                page_token = next_page
+                continue
+            token = payload.get("nextSyncToken")
+            return found, token if isinstance(token, str) else (sync_token or "")
 
     def busy(self, refresh_token: str, start: datetime, end: datetime) -> list[BusySpan]:
         payload = self._json(
@@ -137,22 +171,15 @@ class GoogleCalendar:
 
     def _json(self, method: str, url: str, refresh_token: str, **kwargs: object) -> dict:
         access = self._access(refresh_token)
+        return _body(_check(self._send(method, url, access, **kwargs)))
+
+    def _send(self, method: str, url: str, access: str, **kwargs: object) -> httpx.Response:
         try:
-            response = self._client.request(
+            return self._client.request(
                 method, url, headers={"Authorization": f"Bearer {access}"}, **kwargs
             )
         except httpx.HTTPError as error:
             raise CalendarUnavailable from error
-        if response.status_code == 401:
-            raise NeedsReconnect
-        if response.status_code >= 500 or response.status_code == 429:
-            raise CalendarUnavailable
-        if response.status_code >= 400:
-            raise CalendarUnavailable
-        if not response.content:
-            return {}
-        body = response.json()
-        return body if isinstance(body, dict) else {}
 
     def _access(self, refresh_token: str) -> str:
         token = self._form(
@@ -190,6 +217,34 @@ class GoogleCalendar:
             raise InvalidAuthCode
         body = response.json()
         return body if isinstance(body, dict) else {}
+
+
+def _check(response: httpx.Response) -> httpx.Response:
+    if response.status_code == 401:
+        raise NeedsReconnect
+    if response.status_code >= 400:
+        raise CalendarUnavailable(f"Google answered {response.status_code}")
+    return response
+
+
+def _body(response: httpx.Response) -> dict:
+    if not response.content:
+        return {}
+    body = response.json()
+    return body if isinstance(body, dict) else {}
+
+
+def _is_event(item: object) -> bool:
+    return isinstance(item, dict) and isinstance(item.get("id"), str)
+
+
+def _change(item: dict) -> EventChange:
+    return EventChange(
+        event_id=item["id"],
+        deleted=item.get("status") == "cancelled",
+        starts_at=_moment(item.get("start")),
+        ends_at=_moment(item.get("end")),
+    )
 
 
 def _moment(value: object) -> datetime | None:

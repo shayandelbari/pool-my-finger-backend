@@ -1,5 +1,7 @@
 """Calendar routes. The port is the only thing that talks to Google."""
 
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -15,9 +17,16 @@ from app.calendar.port import (
     NeedsReconnect,
 )
 from app.calendar.wire import BusyOut, ConnectionOut
+from app.core.config import Settings
 from app.core.errors import APIError, FieldError
-from app.core.limits import CALENDAR_BUSY_MAX_DAYS, CALENDAR_SYNC_MIN_SECONDS
+from app.core.limits import (
+    CALENDAR_BUSY_MAX_DAYS,
+    CALENDAR_RETRY_BATCH,
+    CALENDAR_RETRY_MAX_MINUTES,
+    CALENDAR_SYNC_MIN_SECONDS,
+)
 from app.core.tokens import AuthUser
+from app.models._columns import utc_now
 from app.models.user.calendar_connection import CalendarConnection, CalendarStatus
 from app.models.user.calendar_outbox import CalendarAction, CalendarOutbox
 from app.models.user.notification import Notification
@@ -48,13 +57,19 @@ def connect(
             "Google Calendar needs both permissions.",
             data={"missing": missing},
         )
+    row = store.get_connection(session, user.id)
     try:
-        calendar_id = port.create_calendar(account.refresh_token)
+        calendar_id = _calendar_to_use(row, account.subject, account.refresh_token, port)
     except NeedsReconnect as error:
         raise APIError(409, "calendar_needs_reconnect", "Reconnect Google Calendar.") from error
     except CalendarUnavailable as error:
         raise APIError(503, "unavailable", "Google Calendar didn't answer.") from error
-    row = store.get_connection(session, user.id)
+    if row is not None and row.google_subject != account.subject:
+        # Another Google account: the old grant is no longer used.
+        _revoke_quietly(port, _token(row, key))
+    if row is not None and row.calendar_id != calendar_id:
+        # A new calendar: nothing in the old one is ours to track any more.
+        _forget_calendar(session, user.id, now)
     if row is None:
         row = CalendarConnection(
             profile_id=user.id,
@@ -69,12 +84,16 @@ def connect(
     else:
         row.google_account_email = account.email
         row.google_subject = account.subject
-        row.calendar_id = calendar_id
         row.refresh_token_encrypted = encrypt_token(account.refresh_token, key)
         row.granted_scopes = account.scopes
+        if row.calendar_id != calendar_id:
+            row.sync_token = None
+        row.calendar_id = calendar_id
         row.status = CalendarStatus.ACTIVE
-        row.sync_token = None
         row.connected_at = now
+    for notice in store.open_calendar_notices(session, user.id):
+        if notice.kind == "calendar_needs_reconnect":
+            notice.resolved_at = now
     session.flush()
     for swim in store.future_swims(session, user.id, now):
         mirror(session, user, swim, "upsert", port=port, key=key, now=now)
@@ -95,18 +114,19 @@ def disconnect(
     remove_calendar: bool,
     port: CalendarPort,
     key: str,
+    now: datetime | None = None,
 ) -> None:
     row = store.get_connection(session, user.id)
     if row is None:
         return
     token = _token(row, key)
-    try:
-        if remove_calendar and token is not None:
+    if remove_calendar and token is not None:
+        try:
             port.delete_calendar(token, row.calendar_id)
-        if token is not None:
-            port.revoke(token)
-    except NeedsReconnect, CalendarUnavailable:
-        pass
+        except NeedsReconnect, CalendarUnavailable:
+            pass
+    _revoke_quietly(port, token)
+    _forget_calendar(session, user.id, now or utc_now())
     session.delete(row)
     session.flush()
 
@@ -222,6 +242,9 @@ def mirror(
     if action == "upsert":
         swim.google_event_id = event.event_id
         swim.calendar_state = CalendarState.SYNCED
+    stale = store.outbox_for(session, swim.id)
+    if stale is not None:
+        session.delete(stale)  # this write replaces whatever was waiting
     session.flush()
 
 
@@ -260,6 +283,172 @@ def _apply(session: Session, user: AuthUser, change, now: datetime) -> None:
     )
 
 
+@dataclass
+class RunReport:
+    """What one background calendar run did, for the CLI and the logs."""
+
+    written: int = 0
+    failed: int = 0
+    waiting: int = 0  # the connection needs reconnecting, or the key can't be read
+    dropped: int = 0  # nothing left to write: the swim or the connection is gone
+
+    def summary(self) -> dict[str, int]:
+        return {
+            "written": self.written,
+            "failed": self.failed,
+            "waiting": self.waiting,
+            "dropped": self.dropped,
+        }
+
+
+def configured(settings: Settings) -> bool:
+    """Whether this deployment can talk to Google at all (client and token key set)."""
+    return bool(
+        settings.google_oauth_client_id
+        and settings.google_oauth_client_secret.get_secret_value()
+        and settings.calendar_token_key.get_secret_value()
+    )
+
+
+def retry_outbox(
+    session: Session,
+    *,
+    port: CalendarPort,
+    key: str,
+    now: datetime,
+    limit: int = CALENDAR_RETRY_BATCH,
+) -> RunReport:
+    """Try the queued writes that are due again. Each failure waits longer, up to a cap."""
+    report = RunReport()
+    for job in store.due_outbox(session, now, limit):
+        connection = store.get_connection(session, job.profile_id)
+        if connection is None:
+            session.delete(job)
+            report.dropped += 1
+            continue
+        token = _token(connection, key)
+        if connection.status != CalendarStatus.ACTIVE or token is None:
+            report.waiting += 1
+            continue
+        swim = session.get(ScheduledSwim, job.swim_id)
+        if job.action == CalendarAction.UPSERT and (swim is None or swim.calendar_state in _HELD):
+            session.delete(job)
+            report.dropped += 1
+            continue
+        try:
+            if job.action == CalendarAction.DELETE:
+                port.delete_event(token, connection.calendar_id, job.event_id)
+            else:
+                assert swim is not None
+                event = _event(session, swim, now)
+                port.upsert(token, connection.calendar_id, event)
+                swim.google_event_id = event.event_id
+                swim.calendar_state = CalendarState.SYNCED
+        except NeedsReconnect:
+            _mark_reconnect(session, AuthUser(id=job.profile_id), connection, now=now)
+            report.waiting += 1
+            continue
+        except CalendarUnavailable as error:
+            job.attempts += 1
+            wait = min(2**job.attempts, CALENDAR_RETRY_MAX_MINUTES)
+            job.next_attempt_at = now + timedelta(minutes=wait)
+            job.last_error = str(error) or "Google didn't answer."
+            report.failed += 1
+            continue
+        session.delete(job)
+        report.written += 1
+    session.flush()
+    return report
+
+
+def refresh_pools(
+    session: Session,
+    pool_ids: Collection[int],
+    *,
+    port: CalendarPort,
+    key: str,
+    now: datetime,
+) -> RunReport:
+    """Rewrite the events of future swims at pools an import just changed.
+
+    The event's title follows the swim's schedule status, so a session the City cancelled
+    gets its warning here, and loses it again when the City undoes the change.
+    """
+    report = RunReport()
+    for swim in store.future_swims_at_pools(session, pool_ids, now):
+        connection = store.get_connection(session, swim.profile_id)
+        if connection is None or connection.status != CalendarStatus.ACTIVE:
+            continue
+        if swim.calendar_state in _HELD:
+            report.waiting += 1
+            continue
+        mirror(session, AuthUser(id=swim.profile_id), swim, "upsert", port=port, key=key, now=now)
+        if swim.calendar_state == CalendarState.SYNCED:
+            report.written += 1
+        else:
+            report.failed += 1
+    session.flush()
+    return report
+
+
+def sync_all(session: Session, *, port: CalendarPort, key: str, now: datetime) -> RunReport:
+    """Read Google's changes for every active connection (deleted or moved events)."""
+    report = RunReport()
+    for connection in store.active_connections(session):
+        try:
+            sync(session, AuthUser(id=connection.profile_id), port=port, key=key, now=now)
+        except APIError as error:
+            if error.code == "calendar_needs_reconnect":
+                report.waiting += 1
+            else:
+                report.failed += 1
+            continue
+        report.written += 1
+    session.flush()
+    return report
+
+
+def _calendar_to_use(
+    row: CalendarConnection | None, subject: str, refresh_token: str, port: CalendarPort
+) -> str:
+    """Keep the user's Pool My Finger calendar when they reconnect the same Google account.
+
+    A new calendar only for another account, or when the user deleted the old one.
+    """
+    if row is not None and row.google_subject == subject:
+        if port.calendar_exists(refresh_token, row.calendar_id):
+            return row.calendar_id
+    return port.create_calendar(refresh_token)
+
+
+def _forget_calendar(session: Session, profile_id: UUID, now: datetime) -> None:
+    """The user's swims are no longer in a calendar we track: reset them and their notices."""
+    for swim in store.swims_in_calendar(session, profile_id):
+        swim.calendar_state = CalendarState.NONE
+        swim.google_event_id = None
+    for job in store.outbox_of(session, profile_id):
+        session.delete(job)
+    for notice in store.open_calendar_notices(session, profile_id):
+        notice.resolved_at = now
+    session.flush()
+
+
+def _revoke_quietly(port: CalendarPort, token: str | None) -> None:
+    if token is None:
+        return
+    try:
+        port.revoke(token)
+    except NeedsReconnect, CalendarUnavailable:
+        pass  # a token Google already dropped needs no revoking
+
+
+def _address(pool) -> str | None:
+    if pool is None:
+        return None
+    parts = [pool.street_address, pool.postal_code]
+    return ", ".join(part for part in parts if part) or None
+
+
 def _event(session: Session, swim: ScheduledSwim, now: datetime) -> SwimEvent:
     from app.plans.service import event_bounds
 
@@ -270,7 +459,7 @@ def _event(session: Session, swim: ScheduledSwim, now: datetime) -> SwimEvent:
         pool_name=shown.pool_name,
         state=shown.schedule_status.state.value,
         message=shown.schedule_status.message,
-        location=None,
+        location=_address(store.pool_of(session, swim)),
         starts_at=starts_at,
         ends_at=ends_at,
     )

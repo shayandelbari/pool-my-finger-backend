@@ -48,6 +48,10 @@ SHORTEN_NOTICE_HOURS = 48
 CALENDAR_SYNC_MIN_SECONDS = 60
 # GET /me/calendar/busy refuses a window longer than this.
 CALENDAR_BUSY_MAX_DAYS = 84
+# Queued Google writes: how many one run retries, and the longest wait between tries
+# (1, 2, 4, ... minutes, then every 6 hours).
+CALENDAR_RETRY_BATCH = 200
+CALENDAR_RETRY_MAX_MINUTES = 360
 
 # Apple Health import. A workout outside these is refused with 422.
 HEALTH_WORKOUT_DISTANCE_MAX = 50_000

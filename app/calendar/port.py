@@ -48,6 +48,9 @@ class CalendarPort(Protocol):
     def create_calendar(self, refresh_token: str) -> str:
         """Make the Pool My Finger calendar and return its id."""
 
+    def calendar_exists(self, refresh_token: str, calendar_id: str) -> bool:
+        """Whether the Pool My Finger calendar is still there (the user may delete it)."""
+
     def revoke(self, refresh_token: str) -> None:
         """Tell Google the refresh token is no longer used."""
 
