@@ -156,6 +156,7 @@ def _slot(slot: SwimSlot) -> SlotFact:
         source=slot.source.value,
         notice=slot.notice,
         is_cancelled=slot.is_cancelled,
+        lanes=slot.lanes.value,
         removed_at=slot.removed_at,
     )
 

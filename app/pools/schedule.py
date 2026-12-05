@@ -47,6 +47,7 @@ class SlotFact:
     source: str
     notice: str | None
     is_cancelled: bool
+    lanes: str = "unknown"
     removed_at: datetime | None = None
 
 
@@ -196,14 +197,13 @@ def _day(facts: PoolSchedule, on: date, *, now: datetime, zone: ZoneInfo) -> Poo
 def _session(
     slot: SlotFact, on: date, facts: PoolSchedule, *, now: datetime, zone: ZoneInfo
 ) -> SessionOut:
-    audience, lanes = _lanes(slot.audience)
     state = occurrence_state(slot, on, facts, now=now, zone=zone)
     return SessionOut(
         slot_id=slot.id,
         start_time=slot.start_time,
         end_time=slot.end_time,
-        audience=WireAudience(audience),
-        lanes=lanes,
+        audience=_wire_audience(slot.audience),
+        lanes=Lanes(slot.lanes),
         audience_label=slot.audience_label,
         min_age=slot.min_age,
         max_age=slot.max_age,
@@ -230,14 +230,13 @@ def _period_out(period: PeriodFact) -> SwimPeriodOut:
 
 
 def _slot_out(slot: SlotFact) -> SwimSlotOut:
-    audience, lanes = _lanes(slot.audience)
     return SwimSlotOut(
         id=slot.id,
         weekday=DayOfWeek(slot.weekday),
         start_time=slot.start_time,
         end_time=slot.end_time,
-        audience=WireAudience(audience),
-        lanes=lanes,
+        audience=_wire_audience(slot.audience),
+        lanes=Lanes(slot.lanes),
         audience_label=slot.audience_label,
         min_age=slot.min_age,
         max_age=slot.max_age,
@@ -245,11 +244,10 @@ def _slot_out(slot: SlotFact) -> SwimSlotOut:
     )
 
 
-def _lanes(audience: str) -> tuple[str, Lanes]:
-    """Lane swimming is not an audience on the wire. The column does not exist yet."""
-    if audience == "lane_swimming":
-        return "other", Lanes.YES
-    return audience, Lanes.UNKNOWN
+def _wire_audience(audience: str) -> WireAudience:
+    """A row still holding the legacy `lane_swimming` audience (written by an older
+    version during a deploy) reads as `other`; its `lanes` column already says yes."""
+    return WireAudience("other" if audience == "lane_swimming" else audience)
 
 
 def _can_plan(

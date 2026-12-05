@@ -150,7 +150,7 @@ PoolNote      id int, kind "closure"|"partial_closure"|"lanes"|"access"|"hours"|
 
 **Plan a swim's date picker** (decided 2026-11-27) calls `GET /pools/{id}/slots/{slot_id}/dates`, which uses the same function that refuses impossible plans, so what the picker offers and what the backend accepts can't differ. When the user is signed in, the app also hides the dates they already planned. It covers dates beyond the 7 days in `days`.
 
-`image_url` stays out of the response. `lanes` replaces the `lane_swimming` audience (decided 2026-11-26; scraper change not built yet).
+`image_url` stays out of the response. `lanes` replaces the `lane_swimming` audience (decided 2026-11-26; built 2026-12-04: the value comes from the slot's own `lanes` column, and one time is one session).
 
 ### Profile
 
