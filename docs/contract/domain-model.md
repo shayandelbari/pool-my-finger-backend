@@ -40,7 +40,7 @@ details and the rules for reading it.
 | Pool | `pool` | built | name, sourceId, sourceUrl, streetAddress, postalCode?, latitude, longitude, phone?, access (free / paid / unknown), feesNote?, externalScheduleUrl?, closureNotice?, closureSource? (page_alert / description), lastVerifiedAt; one pool type |
 | OpeningHours | `opening_hours` | built | weekday?, opens, closes, validFrom?, validUntil?, isClosed |
 | SwimPeriod (was Schedule) | `swim_period` | built | activity, label, validFrom, validUntil?, removedAt? |
-| SwimSlot (was TimeBlock / FreeSwimSlot) | `swim_slot` | built | weekday, startTime, endTime, audience, audienceLabel, minAge?, maxAge?, isCancelled, laneCount?, source (page / llm), notice?, removedAt? |
+| SwimSlot (was TimeBlock / FreeSwimSlot) | `swim_slot` | built | weekday, startTime, endTime, audience, audienceLabel, minAge?, maxAge?, isCancelled, lanes (yes / no / unknown), laneCount?, lanesFromNotes, source (page / llm), notice?, removedAt? |
 | PoolNote | `pool_note` | built | kind, text, language, possiblyStale, needsReview |
 
 ```mermaid
@@ -63,6 +63,11 @@ classDiagram
 
 - Slots and periods **keep their ids** across imports; a dropped one gets `removedAt`
   instead of being deleted, because planned swims point at slots.
+- **Lane swimming is the slot's `lanes`, not an audience** (built 2026-12-04). A time the
+  page lists under "For lane swimming" and under another heading is one slot, in lanes;
+  lane times the model reads in the description mark the slot they match, or become their
+  own slot (`source = llm`, audience `other`) when the timetable doesn't list them.
+  `lanesFromNotes` says which writer set `lanes`, so each clears only its own.
 
 ## 2. Scraper queue (internal, never served)
 
@@ -367,6 +372,9 @@ classDiagram
 
 ## Decisions
 
+- 2026-12-04 (Shayan): lane swimming moves from the audience to `SwimSlot.lanes`, ending
+  the duplicate sessions (one per time). A lane row that says more than "in lanes"
+  (another cancelled state, ages of its own) stays its own slot. Migration `7c1e4a9d2b60`.
 - 2026-12-03 (Brett, leaderboards session): two weekly boards (Swim Buddies and public)
   of Apple Health distance, computed on request, with two separate opt-ins. Public board:
   usernames, the top 20 plus the user's own row. Nobody at 0 m; shared ranks. The Apple

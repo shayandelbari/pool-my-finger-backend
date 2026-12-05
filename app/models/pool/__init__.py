@@ -12,6 +12,7 @@ from app.models.pool.swim_period import SwimPeriod, SwimPeriodImport, SwimPeriod
 from app.models.pool.swim_slot import (
     Audience,
     DayOfWeek,
+    Lanes,
     SlotSource,
     SwimSlot,
     SwimSlotImport,
@@ -23,6 +24,7 @@ __all__ = [
     "Audience",
     "ClosureSource",
     "DayOfWeek",
+    "Lanes",
     "NoteKind",
     "OpeningHours",
     "OpeningHoursImport",
