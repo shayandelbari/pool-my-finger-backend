@@ -256,7 +256,7 @@ def test_changing_your_own_time_leaves_the_group(signed_in: Session):
 
     assert moved.status_code == 200
     assert moved.json()["swimming_with"] == []
-    assert notices.json()["items"][0]["kind"] == "swim_buddy_left"
+    assert "swim_buddy_left" in [item["kind"] for item in notices.json()["items"]]
 
 
 # Question notices (2026-12-05): an invite asks the invitee until it's answered or gone.
