@@ -267,3 +267,28 @@ def test_a_missing_slot_is_not_found(catalog: dict[str, int]):
 
     assert response.status_code == 404
     assert response.json()["code"] == "not_found"
+
+
+def test_a_time_listed_under_lane_swimming_too_is_one_session_with_lanes(session: Session):
+    # Père-Marquette lists Monday 19:30 under "For families" and "For lane swimming";
+    # the page is imported by the scraper, then served.
+    from tests.scraper.fakes import FakeSite, add_target
+    from tests.scraper.test_importing import MARQUETTE, MARQUETTE_NOTHING_CANCELLED, sync
+
+    site = FakeSite()
+    site.serve(add_target(session, MARQUETTE), MARQUETTE_NOTHING_CANCELLED)
+    sync(session, site)
+    app.dependency_overrides[get_session] = _same_session(session)
+    app.dependency_overrides[catalog_now] = lambda: NOW
+    try:
+        response = client.get("/v1/pools", params={"days": 7})
+    finally:
+        app.dependency_overrides.clear()
+
+    (pool,) = response.json()
+    monday = next(day for day in pool["days"] if day["date"] == "2026-11-30")
+    at_1930 = [s for s in monday["sessions"] if s["start_time"] == "19:30:00"]
+    assert [(s["audience"], s["lanes"]) for s in at_1930] == [("families", "yes")]
+    for day in pool["days"]:  # no day lists one time twice
+        times = [(s["start_time"], s["end_time"]) for s in day["sessions"]]
+        assert len(times) == len(set(times)), day["date"]

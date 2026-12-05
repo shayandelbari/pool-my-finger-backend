@@ -213,22 +213,45 @@ def test_a_partial_closure_keeps_the_session_and_its_notice():
     assert day.sessions[0].original_end_time is None
 
 
-def test_lane_swimming_becomes_lanes_yes_and_audience_other():
+def test_lanes_come_from_the_slot_and_the_audience_stays_its_own():
     facts = schedule(
-        period(
-            slot(audience="lane_swimming", audience_label="Lane swimming", lane_count=4),
-        )
+        period(slot(audience="everyone", audience_label="For everyone", lanes="yes", lane_count=4))
     )
 
     session = build_days(facts, start=WEDNESDAY, count=1, now=at(WEDNESDAY, 8), zone=ZONE)[
         0
     ].sessions[0]
 
-    assert session.audience == "other"
-    assert session.lanes == "yes"
-    assert session.audience_label == "Lane swimming"
-    assert session.lane_count == 4
-    assert session.source == "page"
+    assert (session.audience, session.lanes, session.lane_count) == ("everyone", "yes", 4)
+
+
+def test_a_legacy_lane_swimming_row_reads_as_other():
+    # Written by an older version during a deploy; the migration already set its lanes.
+    facts = schedule(
+        period(slot(audience="lane_swimming", audience_label="Lane swimming", lanes="yes"))
+    )
+
+    session = build_days(facts, start=WEDNESDAY, count=1, now=at(WEDNESDAY, 8), zone=ZONE)[
+        0
+    ].sessions[0]
+
+    assert (session.audience, session.lanes) == ("other", "yes")
+
+
+def test_one_session_per_time_when_lanes_are_on_the_slot():
+    facts = schedule(
+        period(
+            slot(id=1, audience="everyone", audience_label="For everyone", lanes="yes"),
+            slot(id=2, start_time=time(16, 0), end_time=time(17, 0)),
+        )
+    )
+
+    day = build_days(facts, start=WEDNESDAY, count=1, now=at(WEDNESDAY, 8), zone=ZONE)[0]
+
+    assert [(s.slot_id, s.start_time, s.lanes) for s in day.sessions] == [
+        (1, time(14, 0), "yes"),
+        (2, time(16, 0), "unknown"),
+    ]
 
 
 def test_any_other_audience_has_unknown_lanes():

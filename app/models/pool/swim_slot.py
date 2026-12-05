@@ -22,9 +22,22 @@ class Audience(StrEnum):
     ADULTS = "adults"
     FAMILIES = "families"
     CHILDREN = "children"
+    # Legacy: lane swimming is the slot's `lanes`, not an audience (contract, 2026-11-26).
+    # Nothing writes it since migration 7c1e4a9d2b60, which converted the rows to `other`.
+    # Kept so a row an older version writes during a deploy still reads; remove it, and
+    # its value in the ck_audience CHECK, in a later migration.
     LANE_SWIMMING = "lane_swimming"
     SENIORS = "seniors"
     OTHER = "other"
+
+
+# Whether the slot is in lanes. `yes` only when the page (a "For lane swimming" heading)
+# or its description (lane times the model read) clearly says so; nothing writes `no`
+# yet, and everything else is `unknown` (contract, 2026-11-27). Also the wire enum.
+class Lanes(StrEnum):
+    YES = "yes"
+    NO = "no"
+    UNKNOWN = "unknown"
 
 
 class SlotSource(StrEnum):
@@ -44,6 +57,11 @@ class SwimSlotBase(SQLModel):
     min_age: int | None = Field(default=None, sa_type=sa.SmallInteger)
     max_age: int | None = Field(default=None, sa_type=sa.SmallInteger)
     is_cancelled: bool = False
+    lanes: Lanes = Field(
+        default=Lanes.UNKNOWN,
+        sa_type=string_enum(Lanes),
+        sa_column_kwargs={"server_default": Lanes.UNKNOWN.value},
+    )
     lane_count: int | None = Field(default=None, sa_type=sa.SmallInteger)
     source: SlotSource = Field(sa_type=string_enum(SlotSource))
     # The city's sentence about something that may stop this slot from running, such as
@@ -75,6 +93,12 @@ class SwimSlot(SwimSlotBase, table=True):
     # When the page (or, for lane slots read by the model, its text) stopped listing this
     # window. Set instead of deleting; cleared if it comes back.
     removed_at: datetime | None = Field(default=None, sa_type=sa.DateTime(timezone=True))
+    # True when `lanes` = yes and `lane_count` come from lane times the model read in the
+    # page's description, not from the timetable: the notes import owns them then, and
+    # clears them when a new reading stops saying so; the structured import keeps them.
+    lanes_from_notes: bool = Field(
+        default=False, sa_column_kwargs={"server_default": sa.text("false")}
+    )
 
 
 class SwimSlotPublic(SwimSlotBase):

@@ -3,7 +3,7 @@ from datetime import date, time
 import pytest
 
 from app.models.pool import Audience, DayOfWeek
-from app.scraper.parsing.audience import classify_audience
+from app.scraper.parsing.audience import classify_audience, names_lanes
 from app.scraper.parsing.jsonld import parse_hours
 from app.scraper.parsing.times import parse_clock
 
@@ -39,7 +39,8 @@ def test_parse_clock_rejects_what_it_does_not_understand(text: str):
         ("For adults (Ages 16 and over)", (Audience.ADULTS, 16, None)),
         ("For children (Ages 9 and under)", (Audience.CHILDREN, None, 9)),
         ("For children (Ages 6 to 12)", (Audience.CHILDREN, 6, 12)),
-        ("For lane swimming", (Audience.LANE_SWIMMING, None, None)),
+        ("For lane swimming", (Audience.OTHER, None, None)),
+        ("For lane swimming (Ages 18 and over)", (Audience.OTHER, 18, None)),
         ("For seniors", (Audience.SENIORS, None, None)),
         ("For seniors (Ages 50 and over)", (Audience.SENIORS, 50, None)),
         ("Pour les aînés (65 ans et plus)", (Audience.SENIORS, None, None)),
@@ -49,6 +50,22 @@ def test_parse_clock_rejects_what_it_does_not_understand(text: str):
 )
 def test_classify_audience(label: str, expected: tuple):
     assert classify_audience(label) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "in_lanes"),
+    [
+        ("For lane swimming", True),
+        ("For lane swimming (Ages 18 and over)", True),
+        ("Lap swimming", True),
+        ("Bain en longueur", True),
+        ("For everyone", False),
+        ("For families", False),
+        ("For adults (Ages 16 and over)", False),
+    ],
+)
+def test_a_heading_naming_lane_swimming_says_the_slot_is_in_lanes(label: str, in_lanes: bool):
+    assert names_lanes(label) is in_lanes
 
 
 def test_hours_get_one_row_per_day_and_keep_their_dates():

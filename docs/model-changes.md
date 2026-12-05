@@ -10,6 +10,69 @@ a reader of the data needs to know (**Effect**).
 
 ---
 
+## 2026-12-04: lane swimming is a field on the slot (`swim_slot.lanes`)
+
+Component: `db` · migration `7c1e4a9d2b60` · Table owner: Edward
+
+**What:**
+- `swim_slot.lanes`: `yes` / `no` / `unknown`, VARCHAR with the `ck_lanes` CHECK, not
+  null, default `unknown`.
+- `swim_slot.lanes_from_notes`: boolean, not null, default false. True when `lanes` = yes
+  and `lane_count` came from lane times the model read in the page's description rather
+  than from the timetable.
+- `Audience.LANE_SWIMMING` is no longer written. The migration turns the remaining rows
+  into `other` with lanes = yes. The value stays in the Python enum and in `ck_audience`
+  for now (see Effect).
+- Two kinds of duplicate rows are folded and marked removed, never deleted.
+
+**Why:** the iOS app showed the same session twice. On flowt, 46 weekly slots existed twice
+in one period at the same weekday and times:
+- 42 were a timetable slot plus a lane slot the notes import wrote from the description
+  (Bain Morgan, Monday 14:00–15:55: "For adults" from the page, and "Lane swimming (from
+  the page's description)" from the model, 2 lanes);
+- 4 were the page itself listing one time under two headings (Rosemont, Sat/Sun
+  15:30–16:55: "For everyone" and "For lane swimming").
+
+The contract decided on 2026-11-26 that lane swimming is the slot's `lanes` field (a
+filter checkbox in the app), not an audience; the API had a stopgap that turned the
+`lane_swimming` audience into `other` + lanes yes. This builds the decided version: lane
+information goes on the slot it describes, so one session is one row.
+
+`lanes_from_notes` exists because two writers set `lanes`, and each must clear only its
+own: the structured import (from the timetable's headings) and the notes import (from the
+description). The structured import runs on every page change, often before the new
+reading of the description is done; without the flag it would wipe the description's
+lanes until then, or never be able to clear its own.
+
+**Effect:**
+- Folding, in the migration and in every import from now on:
+  - A model-read lane time that matches a timetable slot (same period, weekday and
+    times) sets lanes = yes and `lane_count` on that slot; no row is written for it.
+  - A model-read lane time with no matching slot stays its own slot (`source = llm`),
+    with audience `other`, lanes = yes and the label "Lane swimming (from the page's
+    description)". Decided so: the city still says lanes run then.
+  - A timetable row under a lane heading, at the same time as another row, is folded
+    into it, but only when it adds nothing else: the same cancelled state, and no ages of
+    its own (or the same ones). Otherwise both stay, as two sessions at one time. Two
+    cases do so on the saved pages: Père-Marquette, Monday 19:30 (the family swim
+    cancelled, lane swimming not), and "For families" with "For lane swimming (Ages 18
+    and over)" (one on flowt, one on the development database).
+  - A lane-heading row alone at its time stays, with audience `other` and lanes = yes.
+- The rows folded away get `removed_at`. A planned swim part, series part or swim group
+  that points at one is moved to the slot it was folded into, unless that would plan the
+  same session twice (it then keeps pointing at the removed row, which shows as
+  "removed"). Checked on 2026-12-04: none point at one, on either database.
+- `lanes` is cleared back the same way it's set: the structured import resets lanes it
+  set from a heading the page no longer shows, and each new reading of the description
+  clears the lanes and lane counts the previous reading set before applying its own.
+- **Add before remove:** for a few seconds of a deploy, and until GitHub Actions picks up
+  the new code, the previous version may still write `lane_swimming`. So that value stays
+  allowed in `ck_audience`, and the API reads it as `other`. A later migration removes
+  it, once a full scraper run has happened on the new code.
+- `PARSER_VERSION` is 3, so every page is parsed again at its next check.
+- **Downgrade** turns lane-only rows back into `lane_swimming`. Folded rows stay removed;
+  the previous import revives them on its next run, since it matches rows by their key.
+
 ## 2026-12-03: leaderboards and the Apple Health import
 
 Component: `db` · migration `c0a1user0019`.

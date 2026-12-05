@@ -677,7 +677,7 @@
           "goals"
         ],
         "summary": "Get Cflo",
-        "description": "Stored C.Flo weeks, oldest first. The score stays empty until a formula exists.",
+        "description": "C.Flo for the last finished weeks, oldest first. The current week isn't included.",
         "operationId": "get_cflo_v1_me_cflo_get",
         "security": [
           {
@@ -2028,7 +2028,7 @@
           "pools"
         ],
         "summary": "Read Pools",
-        "description": "Pools by name. `days` is how many dated days, from today in Montr\u00e9al, each one carries.",
+        "description": "Pools by name. `days` is how many dated days, from today in Montréal, each one carries.",
         "operationId": "read_pools_v1_pools_get",
         "parameters": [
           {
@@ -2661,6 +2661,17 @@
           "value_achieved": {
             "type": "integer",
             "title": "Value Achieved"
+          },
+          "week_target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Target"
           }
         },
         "type": "object",
@@ -2668,7 +2679,8 @@
           "goal",
           "next_goal",
           "week_start",
-          "value_achieved"
+          "value_achieved",
+          "week_target"
         ],
         "title": "CurrentGoal"
       },
@@ -2864,13 +2876,25 @@
               }
             ],
             "title": "Value Achieved"
+          },
+          "week_target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Week Target"
           }
         },
         "type": "object",
         "required": [
           "week_start",
           "goal",
-          "value_achieved"
+          "value_achieved",
+          "week_target"
         ],
         "title": "GoalWeek"
       },

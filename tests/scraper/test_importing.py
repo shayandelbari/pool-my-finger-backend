@@ -8,6 +8,7 @@ from app.models.pool import (
     Audience,
     ClosureSource,
     DayOfWeek,
+    Lanes,
     OpeningHours,
     Pool,
     PoolType,
@@ -24,6 +25,10 @@ from tests.scraper.fakes import POOLS, FakeSite, add_target, page
 
 NOW = datetime(2026, 11, 16, 15, 0, tzinfo=UTC)
 MARQUETTE = "piscine-pere-marquette"
+# Père-Marquette with its one cancelled row (Monday 19:30, family swim) running again.
+MARQUETTE_NOTHING_CANCELLED = (
+    page(MARQUETTE).replace("&nbsp;-&nbsp;Cancelled", "").replace("text-danger-reversed", "")
+)
 
 
 def sync(session: Session, site: FakeSite, when: datetime = NOW, **options) -> ImportReport:
@@ -32,9 +37,9 @@ def sync(session: Session, site: FakeSite, when: datetime = NOW, **options) -> I
     return import_pending(session, now=when, **options)
 
 
-def one_pool(session: Session, slug: str) -> tuple[FakeSite, Pool]:
+def one_pool(session: Session, slug: str, html: str | None = None) -> tuple[FakeSite, Pool]:
     site = FakeSite()
-    site.serve(add_target(session, slug))
+    site.serve(add_target(session, slug), html)
     sync(session, site)
     return site, session.exec(select(Pool).where(Pool.source_id == slug)).one()
 
@@ -263,8 +268,11 @@ def test_cards_with_the_same_heading_and_dates_become_one_period(session: Sessio
     }
     assert by_period == {
         "Open swim": {Audience.EVERYONE, Audience.ADULTS},
-        "Lap swimming": {Audience.LANE_SWIMMING},
+        "Lap swimming": {Audience.OTHER},
     }
+    lap = next(p for p in periods if p.activity == "Lap swimming")
+    slots = session.exec(select(SwimSlot)).all()
+    assert {s.lanes for s in slots if s.period_id == lap.id} == {Lanes.YES}
     assert count(session, SwimSlot) == 28
 
 
@@ -277,9 +285,51 @@ def test_reimport_updates_slots_in_place_so_their_ids_stay(session: Session):
 
     sync(session, site, when=NOW + timedelta(days=1))
 
-    assert slot_ids(session) == before  # same 30 rows, same ids
+    # Monday 19:30 is listed for families and for lane swimming. While the family swim
+    # was cancelled they were two sessions; now that it isn't, the lane row only says the
+    # family swim is in lanes, so it's folded into it. Every other slot is the same row.
+    lane_row = (DayOfWeek.MONDAY, time(19, 30), time(20, 25), "For lane swimming")
+    assert slot_ids(session) == {k: v for k, v in before.items() if k != lane_row}
+    assert session.get(SwimSlot, before[lane_row]).removed_at is not None
+    family = session.get(SwimSlot, cancelled.id)
+    assert (family.is_cancelled, family.lanes) == (False, Lanes.YES)
     assert count(session, SwimSlot) == 30 and count(session, SwimPeriod) == 1
-    assert session.get(SwimSlot, cancelled.id).is_cancelled is False
+
+
+def test_a_time_listed_under_lane_swimming_and_another_heading_is_one_slot(session: Session):
+    # The Rosemont case: one time under "For families" and under "For lane swimming",
+    # neither cancelled. It's one session, in lanes, and the lane row is never written.
+    site, pool = one_pool(session, MARQUETTE, MARQUETTE_NOTHING_CANCELLED)
+
+    monday = monday_1930(session)
+    assert [(s.audience_label, s.lanes) for s in monday] == [("For families", Lanes.YES)]
+    assert count(session, SwimSlot) == 29
+
+    sync(session, site, when=NOW + timedelta(days=1))  # a re-import changes nothing
+    assert [s.id for s in monday_1930(session)] == [monday[0].id]
+
+
+def monday_1930(session: Session) -> list[SwimSlot]:
+    return [
+        s
+        for s in active_slots(session)
+        if (s.weekday, s.start_time) == (DayOfWeek.MONDAY, time(19, 30))
+    ]
+
+
+def test_lanes_the_page_stops_showing_go_back_to_unknown(session: Session):
+    site, pool = one_pool(session, MARQUETTE, MARQUETTE_NOTHING_CANCELLED)
+    (family,) = monday_1930(session)
+    assert family.lanes is Lanes.YES
+
+    # The lane heading becomes an age group: the family swim is no longer in lanes.
+    site.pages[pool.source_url] = MARQUETTE_NOTHING_CANCELLED.replace(
+        "For lane swimming", "For adults (Ages 18 and over)"
+    )
+    sync(session, site, when=NOW + timedelta(days=1))
+
+    assert session.get(SwimSlot, family.id).lanes is Lanes.UNKNOWN
+    assert not any(s.lanes is Lanes.YES for s in active_slots(session))
 
 
 def test_a_dropped_slot_is_marked_removed_and_comes_back_with_its_id(session: Session):

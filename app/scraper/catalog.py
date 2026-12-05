@@ -18,6 +18,7 @@ from app.models.pool import (
     Access,
     Audience,
     ClosureSource,
+    Lanes,
     NoteKind,
     OpeningHours,
     OpeningHoursImport,
@@ -179,8 +180,14 @@ def _reconcile_page_slots(
         if row is None:
             row = SwimSlot.model_validate(fields)
         else:
-            # Only what the page says changes; the notes import owns `notice`.
-            row.sqlmodel_update(fields.model_dump(exclude={"notice"}))
+            # Only what the page says changes. The notes import owns `notice`,
+            # `lane_count`, and `lanes` when it set them from the description.
+            page_says = fields.model_dump(exclude={"notice", "lane_count", "lanes"})
+            row.sqlmodel_update(page_says)
+            if slot.lanes is Lanes.YES:
+                row.lanes, row.lanes_from_notes = Lanes.YES, False
+            elif not row.lanes_from_notes:
+                row.lanes = slot.lanes
             row.removed_at = None
         session.add(row)
     for key, row in existing.items():
@@ -218,8 +225,50 @@ def merge_cards(periods: list[ParsedPeriod]) -> list[ParsedPeriod]:
         first: dict[tuple[object, ...], ParsedSlot] = {}
         for slot in period.slots:
             first.setdefault(slot_key(slot), slot)
-        period.slots = list(first.values())
+        period.slots = fold_lane_rows(list(first.values()))
     return list(merged.values())
+
+
+def fold_lane_rows(slots: list[ParsedSlot]) -> list[ParsedSlot]:
+    """A time listed both under "For lane swimming" and under another heading is one
+    session in lanes (Rosemont: "For everyone" and "For lane swimming", Sat 15:30–16:55):
+    the other row gets lanes = yes and the lane row goes.
+
+    Only when the lane row adds nothing else: the same cancelled state, and no ages of
+    its own (or the same ones). Otherwise they're two sessions at one time, and both stay
+    (Père-Marquette, Monday 19:30: family swim cancelled, lane swimming not). A lane row
+    alone at its time stays too, with lanes = yes."""
+    by_time: dict[tuple[object, ...], list[ParsedSlot]] = {}
+    for slot in slots:
+        by_time.setdefault((slot.weekday, slot.start_time, slot.end_time), []).append(slot)
+    marked: set[int] = set()  # positions of rows that take a lane row in
+    dropped: set[int] = set()  # positions of lane rows folded away
+    for slot_at, slot in enumerate(slots):
+        if slot.lanes is not Lanes.YES:
+            continue
+        same_time = by_time[(slot.weekday, slot.start_time, slot.end_time)]
+        hosts = [
+            slots.index(other)
+            for other in same_time
+            if other.lanes is not Lanes.YES and lane_row_folds_into(slot, other)
+        ]
+        if hosts:
+            marked.update(hosts)
+            dropped.add(slot_at)
+    return [
+        slot.model_copy(update={"lanes": Lanes.YES}) if at in marked else slot
+        for at, slot in enumerate(slots)
+        if at not in dropped
+    ]
+
+
+def lane_row_folds_into(lane_row: ParsedSlot, other: ParsedSlot) -> bool:
+    """Does the lane row say only "this session is in lanes" about the other row?"""
+    own_ages = (lane_row.min_age, lane_row.max_age)
+    return lane_row.is_cancelled == other.is_cancelled and own_ages in (
+        (None, None),
+        (other.min_age, other.max_age),
+    )
 
 
 def slot_key(slot: ParsedSlot) -> tuple[object, ...]:
@@ -249,6 +298,18 @@ def write_notes(
     session.exec(delete(PoolNote).where(col(PoolNote.pool_id) == pool.id))  # type: ignore[call-overload]
     session.exec(  # type: ignore[call-overload]
         update(SwimSlot).where(col(SwimSlot.period_id).in_(periods)).values(notice=None)
+    )
+    # Lane facts an earlier reading put on timetable slots go; this reading puts back the
+    # ones it still finds. Lanes the timetable itself shows are the page's and stay.
+    session.exec(  # type: ignore[call-overload]
+        update(SwimSlot)
+        .where(col(SwimSlot.period_id).in_(periods), col(SwimSlot.lanes_from_notes))
+        .values(lanes=Lanes.UNKNOWN, lanes_from_notes=False)
+    )
+    session.exec(  # type: ignore[call-overload]
+        update(SwimSlot)
+        .where(col(SwimSlot.period_id).in_(periods), SwimSlot.source == SlotSource.PAGE)
+        .values(lane_count=None)
     )
 
     def add_note(kind: NoteKind, text: str, language: str = "en", **flags: bool) -> None:
@@ -286,23 +347,32 @@ def write_notes(
 
     period = _period_for_lanes(session, pool.id, today)
     lane_problems = [problem for problem in review if problem.startswith("lane slot")]
-    lane_rows = (
-        [
-            SwimSlotImport(
-                period_id=period.id,
-                weekday=slot.weekday,
-                start_time=slot.start_time,
-                end_time=slot.end_time,
-                audience=Audience.LANE_SWIMMING,
-                audience_label=LANE_LABEL,
-                lane_count=slot.lane_count,
-                source=SlotSource.LLM,
-            )
-            for slot in notes.lane_slots
-        ]
-        if period is not None and period.id is not None
-        else []
-    )
+    lane_rows: list[SwimSlotImport] = []
+    if period is not None and period.id is not None:
+        timetable = _live_page_slots(session, period.id)
+        for slot in notes.lane_slots:
+            matches = timetable.get((slot.weekday, slot.start_time, slot.end_time), [])
+            for row in matches:
+                # The description says a timetable slot is in lanes: say it on that slot.
+                if row.lanes is not Lanes.YES:
+                    row.lanes, row.lanes_from_notes = Lanes.YES, True
+                row.lane_count = slot.lane_count
+                session.add(row)
+            if not matches:
+                # Lane times the timetable doesn't list: their own slot, in lanes.
+                lane_rows.append(
+                    SwimSlotImport(
+                        period_id=period.id,
+                        weekday=slot.weekday,
+                        start_time=slot.start_time,
+                        end_time=slot.end_time,
+                        audience=Audience.OTHER,
+                        audience_label=LANE_LABEL,
+                        lanes=Lanes.YES,
+                        lane_count=slot.lane_count,
+                        source=SlotSource.LLM,
+                    )
+                )
     _reconcile_lane_slots(session, pool.id, lane_rows, now)
     if notes.lane_slots and (period is None or lane_problems):
         # Lane times with no timetable to attach them to, or times the page itself gets
@@ -322,7 +392,7 @@ def write_notes(
             update(SwimSlot)
             .where(
                 col(SwimSlot.period_id).in_(periods),
-                col(SwimSlot.audience) == Audience.LANE_SWIMMING,
+                col(SwimSlot.lanes) == Lanes.YES,
                 col(SwimSlot.removed_at).is_(None),
             )
             .values(notice=lane_notice)
@@ -371,11 +441,29 @@ def _period_for_lanes(session: Session, pool_id: int, today: date) -> SwimPeriod
     return (running or upcoming or [None])[0]
 
 
+def _live_page_slots(session: Session, period_id: int) -> dict[tuple[object, ...], list[SwimSlot]]:
+    """A period's timetable slots by (weekday, start, end)."""
+    found: dict[tuple[object, ...], list[SwimSlot]] = {}
+    rows = session.exec(
+        select(SwimSlot)
+        .where(
+            SwimSlot.period_id == period_id,
+            SwimSlot.source == SlotSource.PAGE,
+            col(SwimSlot.removed_at).is_(None),
+        )
+        .order_by(col(SwimSlot.id))
+    ).all()
+    for row in rows:
+        found.setdefault((row.weekday, row.start_time, row.end_time), []).append(row)
+    return found
+
+
 def _reconcile_lane_slots(
     session: Session, pool_id: int, wanted: list[SwimSlotImport], now: datetime
 ) -> None:
-    """The lane slots the model read, matched to the ones an earlier reading wrote, so a
-    lane slot keeps its id across readings; the rest are marked removed."""
+    """The lane times the model read that no timetable slot matches, matched to the
+    slots an earlier reading wrote, so such a slot keeps its id across readings; the rest
+    are marked removed (a lane time now matching a timetable slot is one of them)."""
     periods = select(SwimPeriod.id).where(SwimPeriod.pool_id == pool_id)
     existing = {
         (s.period_id, s.weekday, s.start_time, s.end_time): s

@@ -9,8 +9,8 @@ from datetime import date
 
 from bs4 import BeautifulSoup, Tag
 
-from app.models.pool import DayOfWeek
-from app.scraper.parsing.audience import classify_audience
+from app.models.pool import DayOfWeek, Lanes
+from app.scraper.parsing.audience import classify_audience, names_lanes
 from app.scraper.parsing.model import ParsedPeriod, ParsedSlot
 from app.scraper.parsing.times import parse_clock
 
@@ -60,6 +60,7 @@ def _parse_card(card: Tag, activity: str, warnings: list[str]) -> ParsedPeriod |
 
 def _parse_group(label: str, table: Tag, activity: str, warnings: list[str]) -> list[ParsedSlot]:
     audience, min_age, max_age = classify_audience(label)
+    lanes = Lanes.YES if names_lanes(label) else Lanes.UNKNOWN
     slots: list[ParsedSlot] = []
     for row in table.select("tbody tr"):
         cells = row.find_all("td")
@@ -86,6 +87,7 @@ def _parse_group(label: str, table: Tag, activity: str, warnings: list[str]) -> 
                     end_time=end,
                     audience=audience,
                     audience_label=label,
+                    lanes=lanes,
                     min_age=min_age,
                     max_age=max_age,
                     is_cancelled="cancel" in text.casefold()

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.models.pool.pool import Access, ClosureSource
 from app.models.pool.pool_note import NoteKind
-from app.models.pool.swim_slot import DayOfWeek, SlotSource
+from app.models.pool.swim_slot import DayOfWeek, Lanes, SlotSource
 
 
 class WireAudience(StrEnum):
@@ -23,12 +23,6 @@ class WireAudience(StrEnum):
     CHILDREN = "children"
     SENIORS = "seniors"
     OTHER = "other"
-
-
-class Lanes(StrEnum):
-    YES = "yes"
-    NO = "no"
-    UNKNOWN = "unknown"
 
 
 class SessionState(StrEnum):
