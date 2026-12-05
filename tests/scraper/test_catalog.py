@@ -2,8 +2,8 @@ from datetime import date, time
 
 import pytest
 
-from app.models.pool import Audience, DayOfWeek
-from app.scraper.catalog import guess_language, merge_cards
+from app.models.pool import Audience, DayOfWeek, Lanes
+from app.scraper.catalog import fold_lane_rows, guess_language, merge_cards
 from app.scraper.parsing import ParsedPeriod, ParsedSlot
 
 
@@ -31,14 +31,14 @@ def period(activity: str, *slots: ParsedSlot, label: str = "Summer", **dates: da
 
 
 def slot(hour: int, label: str = "For everyone", **fields: object) -> ParsedSlot:
-    return ParsedSlot(
-        weekday=DayOfWeek.MONDAY,
-        start_time=time(hour),
-        end_time=time(hour + 1),
-        audience=Audience.EVERYONE,
-        audience_label=label,
-        **fields,  # type: ignore[arg-type]
-    )
+    base: dict[str, object] = {
+        "weekday": DayOfWeek.MONDAY,
+        "start_time": time(hour),
+        "end_time": time(hour + 1),
+        "audience": Audience.EVERYONE,
+        "audience_label": label,
+    }
+    return ParsedSlot.model_validate(base | fields)
 
 
 def test_cards_sharing_a_heading_label_and_start_date_merge_in_page_order():
@@ -76,3 +76,51 @@ def test_cards_with_another_label_or_start_date_stay_apart():
     ]
 
     assert len(merge_cards(periods)) == 3
+
+
+def lane_row(hour: int, **fields: object) -> ParsedSlot:
+    return slot(hour, "For lane swimming", audience=Audience.OTHER, lanes=Lanes.YES, **fields)
+
+
+def test_a_time_under_lane_swimming_and_another_heading_is_one_slot_in_lanes():
+    everyone = slot(15)
+
+    (merged,) = fold_lane_rows([everyone, lane_row(15)])
+
+    assert (merged.audience_label, merged.lanes) == ("For everyone", Lanes.YES)
+
+
+def test_every_other_heading_at_that_time_takes_the_lane_row_in():
+    folded = fold_lane_rows([slot(15), lane_row(15), slot(15, "For adults")])
+
+    assert [(s.audience_label, s.lanes) for s in folded] == [
+        ("For everyone", Lanes.YES),
+        ("For adults", Lanes.YES),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("lane", "other"),
+    [
+        # Père-Marquette: the family swim is cancelled, lane swimming isn't.
+        (lane_row(19), slot(19, "For families", is_cancelled=True)),
+        # Lane swimming for adults during a family swim: two sessions at one time.
+        (lane_row(19, min_age=18), slot(19, "For families")),
+    ],
+)
+def test_a_lane_row_that_says_more_than_in_lanes_stays_its_own_slot(lane, other):
+    folded = fold_lane_rows([other, lane])
+
+    assert folded == [other, lane]
+
+
+def test_a_lane_row_with_the_same_ages_or_alone_at_its_time():
+    adults = slot(10, "For adults (Ages 18 and over)", min_age=18)
+    alone = lane_row(20)
+
+    folded = fold_lane_rows([adults, lane_row(10, min_age=18), alone])
+
+    assert [(s.audience_label, s.lanes) for s in folded] == [
+        ("For adults (Ages 18 and over)", Lanes.YES),
+        ("For lane swimming", Lanes.YES),
+    ]

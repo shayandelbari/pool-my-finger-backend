@@ -6,11 +6,11 @@ from datetime import date, time
 
 from pydantic import BaseModel
 
-from app.models.pool import Audience, DayOfWeek
+from app.models.pool import Audience, DayOfWeek, Lanes
 
 # Bump when parsing rules change, so snapshots parsed by older rules can be found and
 # parsed again from their stored HTML.
-PARSER_VERSION = 2  # 2: seniors audience
+PARSER_VERSION = 3  # 2: seniors audience; 3: lane swimming is `lanes`, not an audience
 
 
 class ParseError(Exception):
@@ -34,6 +34,7 @@ class ParsedSlot(BaseModel):
     end_time: time
     audience: Audience
     audience_label: str  # as written on the page, e.g. "For adults (Ages 16 and over)"
+    lanes: Lanes = Lanes.UNKNOWN  # yes under a "For lane swimming" heading
     min_age: int | None = None
     max_age: int | None = None
     is_cancelled: bool = False

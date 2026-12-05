@@ -12,6 +12,8 @@ from app.models.pool import (
     Access,
     Audience,
     ClosureSource,
+    DayOfWeek,
+    Lanes,
     NoteKind,
     Pool,
     PoolNote,
@@ -21,6 +23,7 @@ from app.models.pool import (
 )
 from app.models.scraper import PageSnapshot
 from app.scraper import notes as notes_module
+from app.scraper.catalog import LANE_LABEL
 from app.scraper.checking import check_due
 from app.scraper.importing import ImportReport, import_pending
 from tests.scraper.fakes import FakeSite, add_target, page
@@ -127,15 +130,66 @@ def test_lane_times_become_slots_in_the_running_period(session: Session):
     )  # fmt: skip
     scrape(session, site, when=NOW + timedelta(hours=1))
 
-    lanes = session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()
-    assert [(s.start_time, s.end_time, s.lane_count, s.audience) for s in lanes] == [
-        (time(10), time(11, 55), 3, Audience.LANE_SWIMMING),
-        (time(12), time(12, 55), 3, Audience.LANE_SWIMMING),
+    # Both times are in the timetable (everyone at 10, adults at noon): those slots say
+    # they're in lanes, and no second slot is written for the same time.
+    in_lanes = [s for s in session.exec(select(SwimSlot)).all() if s.lanes is Lanes.YES]
+    assert [
+        (s.start_time, s.end_time, s.audience_label, s.lane_count, s.lanes_from_notes)
+        for s in sorted(in_lanes, key=lambda s: s.start_time)
+    ] == [
+        (time(10), time(11, 55), "For everyone", 3, True),
+        (time(12), time(12, 55), "For adults", 3, True),
     ]
-    period = session.get(SwimPeriod, lanes[0].period_id)
+    period = session.get(SwimPeriod, in_lanes[0].period_id)
     assert period.label == "Schedule for the period"  # the one running on November 16
     assert pool.access is Access.FREE
-    assert len(session.exec(select(SwimSlot)).all()) == 45 + 2  # the page's slots are untouched
+    assert len(session.exec(select(SwimSlot)).all()) == 45  # no slot added
+
+
+def test_lane_times_the_timetable_doesnt_list_become_their_own_slot(session: Session):
+    site, _ = start(session, LORANGE)
+    monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
+
+    run_worker(session, answer(lane_slots=[lane("monday", "18:00", "18:55", 3, monday)]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    (own,) = session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()
+    assert (own.start_time, own.audience, own.audience_label, own.lanes, own.lane_count) == (
+        time(18), Audience.OTHER, LANE_LABEL, Lanes.YES, 3,
+    )  # fmt: skip
+    assert len(session.exec(select(SwimSlot)).all()) == 45 + 1
+
+
+def test_lanes_survive_an_import_while_the_new_reading_is_pending(session: Session):
+    site, pool = start(session, LORANGE)
+    monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
+    run_worker(session, answer(lane_slots=[lane("monday", "10:00", "11:55", 3, monday)]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+
+    # The text changes: the page is imported again, and the new reading isn't done yet.
+    site.pages[pool.source_url] = page(LORANGE).replace("Three lanes", "Two lanes", 1)
+    scrape(session, site, when=NOW + timedelta(days=1))
+
+    (slot,) = [s for s in session.exec(select(SwimSlot)).all() if s.lanes is Lanes.YES]
+    assert (slot.start_time, slot.lane_count, slot.lanes_from_notes) == (time(10), 3, True)
+
+
+def test_lanes_the_model_no_longer_reads_go_back_to_unknown(session: Session):
+    site, pool = start(session, LORANGE)
+    monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
+    run_worker(session, answer(lane_slots=[lane("monday", "10:00", "11:55", 3, monday)]))
+    scrape(session, site, when=NOW + timedelta(hours=1))
+    (slot,) = [s for s in session.exec(select(SwimSlot)).all() if s.lanes is Lanes.YES]
+
+    site.pages[pool.source_url] = page(LORANGE).replace("Three lanes", "Two lanes", 1)
+    scrape(session, site, when=NOW + timedelta(days=1))
+    run_worker(session, answer(), when=NOW + timedelta(days=1))
+    scrape(session, site, when=NOW + timedelta(days=1, hours=1))
+
+    slot = session.get(SwimSlot, slot.id)
+    assert (slot.lanes, slot.lane_count, slot.lanes_from_notes, slot.removed_at) == (
+        Lanes.UNKNOWN, None, False, None,
+    )  # fmt: skip
 
 
 def test_a_day_the_page_lists_twice_is_kept_once_and_flagged(session: Session):
@@ -147,7 +201,11 @@ def test_a_day_the_page_lists_twice_is_kept_once_and_flagged(session: Session):
     report = scrape(session, site, when=NOW + timedelta(hours=1))
 
     assert report.notes_dropped == [f"{LORANGE}: lane slot tuesday 13:00 is listed twice"]
-    assert len(session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all()) == 1
+    assert session.exec(select(SwimSlot).where(SwimSlot.source == SlotSource.LLM)).all() == []
+    (adults,) = [s for s in session.exec(select(SwimSlot)).all() if s.lanes is Lanes.YES]
+    assert (adults.weekday, adults.start_time, adults.audience_label) == (
+        DayOfWeek.TUESDAY, time(13), "For adults",
+    )  # fmt: skip
     (flag,) = session.exec(select(PoolNote)).all()
     assert (flag.kind, flag.text, flag.needs_review) == (NoteKind.LANES, tuesday, True)
 
@@ -269,10 +327,10 @@ def test_notes_wait_for_a_job_that_has_not_run(session: Session):
     assert pool.access is Access.UNKNOWN
 
 
-def lane_notices(session: Session) -> dict[Audience, set[str | None]]:
-    found: dict[Audience, set[str | None]] = {}
+def lane_notices(session: Session) -> dict[Lanes, set[str | None]]:
+    found: dict[Lanes, set[str | None]] = {}
     for slot in session.exec(select(SwimSlot)).all():
-        found.setdefault(slot.audience, set()).add(slot.notice)
+        found.setdefault(slot.lanes, set()).add(slot.notice)
     return found
 
 
@@ -288,13 +346,11 @@ def test_partial_closure_that_stops_lane_swimming_flags_the_lane_slots(session: 
     (note,) = session.exec(select(PoolNote)).all()
     assert (note.kind, note.text, note.language) == (NoteKind.PARTIAL_CLOSURE, BASIN_CLOSED, "en")
     # The 16 lane slots stay as the page lists them, each with the city's sentence.
-    lane_slots = session.exec(
-        select(SwimSlot).where(SwimSlot.audience == Audience.LANE_SWIMMING)
-    ).all()
+    lane_slots = session.exec(select(SwimSlot).where(SwimSlot.lanes == Lanes.YES)).all()
     assert len(lane_slots) == 16 and not any(slot.is_cancelled for slot in lane_slots)
     assert lane_notices(session) == {
-        Audience.LANE_SWIMMING: {BASIN_CLOSED},
-        Audience.EVERYONE: {None},  # open swim in the recreational pool goes on
+        Lanes.YES: {BASIN_CLOSED},
+        Lanes.UNKNOWN: {None},  # open swim in the recreational pool goes on
     }
 
 
@@ -318,7 +374,7 @@ def test_lane_flag_goes_away_with_the_announcement(session: Session):
         answer(partial_closures=[{"quote": BASIN_CLOSED, "affects_lane_swimming": "unclear"}]),
     )
     scrape(session, site, when=NOW + timedelta(hours=1))
-    assert lane_notices(session)[Audience.LANE_SWIMMING] == {BASIN_CLOSED}
+    assert lane_notices(session)[Lanes.YES] == {BASIN_CLOSED}
 
     # The city takes the alert down: the text changes, the model reads it again.
     site.pages[pool.source_url] = page(PIERREFONDS).replace("alert-warning", "x-gone")
@@ -354,8 +410,9 @@ def test_pages_read_by_older_instructions_are_read_again(session: Session):
 def test_lane_times_the_model_no_longer_reads_are_marked_removed(session: Session):
     site, pool = start(session, LORANGE)
     monday = "Monday: 10 to 11:55 a.m., noon to 12:55 p.m., 6 to 6:55 p.m. and 7:30 to 8:25 p.m."
-    morning = lane("monday", "10:00", "11:55", 3, monday)
-    noon = lane("monday", "12:00", "12:55", 3, monday)
+    # Two lane times the timetable doesn't list, so each is its own slot.
+    morning = lane("monday", "18:00", "18:55", 3, monday)
+    noon = lane("monday", "19:30", "20:25", 3, monday)
     run_worker(session, answer(lane_slots=[morning, noon]))
     scrape(session, site, when=NOW + timedelta(hours=1))
     ids = dict(
@@ -370,5 +427,5 @@ def test_lane_times_the_model_no_longer_reads_are_marked_removed(session: Sessio
     run_worker(session, answer(lane_slots=[morning]), when=NOW + timedelta(days=1))
     scrape(session, site, when=NOW + timedelta(days=1, hours=1))
 
-    assert session.get(SwimSlot, ids[time(10)]).removed_at is None  # same row, kept
-    assert session.get(SwimSlot, ids[time(12)]).removed_at is not None
+    assert session.get(SwimSlot, ids[time(18)]).removed_at is None  # same row, kept
+    assert session.get(SwimSlot, ids[time(19, 30)]).removed_at is not None

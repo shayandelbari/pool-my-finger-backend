@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.models.pool import Audience, DayOfWeek
+from app.models.pool import Audience, DayOfWeek, Lanes
 from app.scraper.parsing import ParsedPool, ParseError, parse_pool_page
 
 POOLS = Path(__file__).parents[2] / "fixtures" / "montreal" / "pools"
@@ -72,8 +72,12 @@ def test_five_audiences_with_ages_and_a_cancelled_slot():
         Audience.EVERYONE: 2,
         Audience.ADULTS: 11,
         Audience.CHILDREN: 12,
-        Audience.LANE_SWIMMING: 2,
+        Audience.OTHER: 2,  # "For lane swimming": in lanes, for no named audience
     }
+    assert [s.audience_label for s in period.slots if s.lanes is Lanes.YES] == [
+        "For lane swimming",
+        "For lane swimming",
+    ]
     adults = next(s for s in period.slots if s.audience is Audience.ADULTS)
     children = next(s for s in period.slots if s.audience is Audience.CHILDREN)
     assert (adults.audience_label, adults.min_age, adults.max_age) == (
@@ -177,9 +181,11 @@ def test_cancelled_rows_in_a_long_period_carry_no_date():
     cancelled = [(s.weekday, s.start_time, s.audience) for s in term.slots if s.is_cancelled]
     assert cancelled == [
         (DayOfWeek.WEDNESDAY, time(14, 0), Audience.ADULTS),
-        (DayOfWeek.WEDNESDAY, time(15, 0), Audience.LANE_SWIMMING),
-        (DayOfWeek.WEDNESDAY, time(20, 0), Audience.LANE_SWIMMING),
+        (DayOfWeek.WEDNESDAY, time(15, 0), Audience.OTHER),
+        (DayOfWeek.WEDNESDAY, time(20, 0), Audience.OTHER),
     ]
+    lanes = [(s.start_time, s.lanes) for s in term.slots if s.is_cancelled]
+    assert lanes[1:] == [(time(15, 0), Lanes.YES), (time(20, 0), Lanes.YES)]
     assert (holidays.label, holidays.valid_from, holidays.valid_until) == (
         "Holiday schedule",
         date(2026, 12, 27),
@@ -199,9 +205,11 @@ def test_one_activity_on_several_cards_is_several_periods():
     ]
     assert [audiences(pool, i) for i in range(3)] == [
         {Audience.EVERYONE: 7},
-        {Audience.LANE_SWIMMING: 14},
+        {Audience.OTHER: 14},
         {Audience.ADULTS: 7},
     ]
+    assert {s.lanes for s in pool.periods[1].slots} == {Lanes.YES}
+    assert {s.lanes for s in pool.periods[0].slots} == {Lanes.UNKNOWN}
     (alert,) = pool.alerts
     assert alert.is_closure and alert.text == "Off-season. See you next summer!"
 
@@ -224,7 +232,8 @@ def test_alert_about_part_of_the_pool_is_kept_but_not_read_as_a_closure():
     assert "no lanes for lap swimming" in alert.text
     # The lap-swimming timetable is still published, though the alert says it isn't running.
     lap = next(p for p in pool.periods if p.activity == "Lap swimming")
-    assert audiences(pool, pool.periods.index(lap)) == {Audience.LANE_SWIMMING: 16}
+    assert audiences(pool, pool.periods.index(lap)) == {Audience.OTHER: 16}
+    assert {s.lanes for s in lap.slots} == {Lanes.YES}
     assert not any(s.is_cancelled for s in lap.slots)
 
 
