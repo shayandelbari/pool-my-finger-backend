@@ -13,6 +13,7 @@ from app.core.limits import BUDDY_REQUESTS_PER_DAY
 from app.core.tokens import AuthUser
 from app.models.user.profile import Profile
 from app.models.user.swim_buddy import BuddyStatus, SwimBuddy
+from app.notices.service import BUDDY_REF, BUDDY_REQUEST, ask, resolve
 from app.profiles import store as profiles
 
 
@@ -49,6 +50,7 @@ def request_buddy(
         )
         session.add(row)
         session.flush()
+        _ask_them(session, row, me, now)
         return 201, _must(session, row, me.id)
     return _existing(session, me, row, now)
 
@@ -61,6 +63,7 @@ def accept_buddy(
         raise APIError(404, "request_no_longer_available", "That request is no longer available.")
     _accept(row, now)
     session.flush()
+    resolve(session, BUDDY_REQUEST, BUDDY_REF, row.id, now=now)
     return 200, _must(session, row, user.id)
 
 
@@ -74,6 +77,7 @@ def decline_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: date
     row.declined_count += 1
     row.responded_at = now
     session.flush()
+    resolve(session, BUDDY_REQUEST, BUDDY_REF, row.id, now=now)
 
 
 def block_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: datetime) -> None:
@@ -82,7 +86,8 @@ def block_buddy(session: Session, user: AuthUser, buddy_id: UUID, *, now: dateti
         return
     from app.invites.service import withdraw_open
 
-    withdraw_open(session, row.id)
+    withdraw_open(session, row.id, now=now)
+    resolve(session, BUDDY_REQUEST, BUDDY_REF, row.id, now=now)
     if row.status == BuddyStatus.BLOCKED:
         return
     other = row.user_high_id if row.user_low_id == user.id else row.user_low_id
@@ -116,6 +121,7 @@ def remove_buddy(session: Session, user: AuthUser, buddy_id: UUID) -> None:
     from app.invites.service import withdraw_open
 
     withdraw_open(session, row.id)
+    resolve(session, BUDDY_REQUEST, BUDDY_REF, row.id)
     session.delete(row)
     session.flush()
 
@@ -141,6 +147,7 @@ def _existing(session: Session, me: Profile, row: SwimBuddy, now: datetime) -> t
     if row.status == BuddyStatus.PENDING:
         _accept(row, now)
         session.flush()
+        resolve(session, BUDDY_REQUEST, BUDDY_REF, row.id, now=now)
         return 200, _must(session, row, me.id)
     _require_daily(session, me, now)
     row.status = BuddyStatus.PENDING
@@ -149,7 +156,27 @@ def _existing(session: Session, me: Profile, row: SwimBuddy, now: datetime) -> t
     row.responded_at = None
     row.blocked_by = None
     session.flush()
+    _ask_them(session, row, me, now)
     return 201, _must(session, row, me.id)
+
+
+def _ask_them(session: Session, row: SwimBuddy, me: Profile, now: datetime) -> None:
+    """The other person's buddy_request notice: Accept, Decline or Block.
+
+    Not written for a request to someone who blocked the sender: to the sender that
+    request only looks sent.
+    """
+    them = row.user_high_id if row.user_low_id == me.id else row.user_low_id
+    ask(
+        session,
+        profile_id=them,
+        kind=BUDDY_REQUEST,
+        ref=BUDDY_REF,
+        ref_id=row.id,
+        message=f"{me.display_name or me.username} wants to be your Swim Buddy.",
+        data={"username": me.username, "display_name": me.display_name},
+        now=now,
+    )
 
 
 def _accept(row: SwimBuddy, now: datetime) -> None:

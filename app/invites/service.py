@@ -2,9 +2,11 @@
 
 from datetime import datetime
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session
 
+from app.core.config import get_settings
 from app.core.errors import APIError
 from app.core.tokens import AuthUser
 from app.invites import store
@@ -16,6 +18,7 @@ from app.models.user.scheduled_swim_invite import InviteStatus, ScheduledSwimInv
 from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.swim_buddy import BuddyStatus, SwimBuddy
 from app.models.user.swim_group import SwimGroup
+from app.notices.service import INVITE_REF, SWIM_INVITE, ask, resolve
 from app.plans import store as plans
 from app.plans.rules import as_utc
 from app.plans.service import (
@@ -57,6 +60,7 @@ def send_invites(
             )
             session.add(existing)
             session.flush()
+            _ask_invitee(session, existing, swim, buddy, now)
         invites.append(_out(session, existing, swim, now))
     return invites
 
@@ -78,6 +82,7 @@ def accept_invite(
         raise APIError(404, "invite_no_longer_available", "That invite is no longer available.")
     owned = _owned_swims(session, user.id, running)
     if invite.status == InviteStatus.ACCEPTED and owned:
+        resolve(session, SWIM_INVITE, INVITE_REF, invite.id, now=now)
         return 200, show_swim(session, owned[0], now)
     groups = _groups(session, running)
     invited_start, invited_end = copy_times(swim, [slot for _part, slot in running])
@@ -115,6 +120,7 @@ def accept_invite(
     invite.status = InviteStatus.ACCEPTED
     invite.responded_at = now
     session.flush()
+    resolve(session, SWIM_INVITE, INVITE_REF, invite.id, now=now)
     if dropped:
         notify_shortened(
             session,
@@ -136,13 +142,55 @@ def decline_invite(session: Session, user: AuthUser, invite_id: UUID, *, now: da
     invite.status = InviteStatus.DECLINED
     invite.responded_at = now
     session.flush()
+    resolve(session, SWIM_INVITE, INVITE_REF, invite.id, now=now)
 
 
-def withdraw_open(session: Session, buddy_id: UUID) -> None:
+def withdraw_open(session: Session, buddy_id: UUID, *, now: datetime | None = None) -> None:
     """Drop invites that are still waiting on this connection. Accepted swims stay."""
     for invite in store.open_for_buddy(session, buddy_id):
+        resolve(session, SWIM_INVITE, INVITE_REF, invite.id, now=now)
         session.delete(invite)
     session.flush()
+
+
+def _ask_invitee(
+    session: Session,
+    invite: ScheduledSwimInvite,
+    swim: ScheduledSwim,
+    buddy: SwimBuddy,
+    now: datetime,
+) -> None:
+    """The invitee's swim_invite notice: Accept or Decline."""
+    invitee = _invitee(buddy, swim)
+    if invitee is None:
+        return
+    shown = show_swim(session, swim, now)
+    sender = session.get(Profile, swim.profile_id)
+    username = sender.username if sender is not None else ""
+    display_name = sender.display_name if sender is not None else None
+    local = shown.starts_at.astimezone(ZoneInfo(get_settings().catalog_timezone))
+    clock = local.strftime("%I:%M %p").lstrip("0").replace("AM", "am").replace("PM", "pm")
+    day = f"{local.strftime('%b')} {local.day}"
+    ask(
+        session,
+        profile_id=invitee,
+        kind=SWIM_INVITE,
+        ref=INVITE_REF,
+        ref_id=invite.id,
+        message=(
+            f"{display_name or username or 'A Swim Buddy'} invited you to swim at "
+            f"{shown.pool_name} on {day} at {clock}."
+        ),
+        data={
+            "username": username,
+            "display_name": display_name,
+            "pool_name": shown.pool_name,
+            "starts_at": shown.starts_at.isoformat(),
+            "ends_at": shown.ends_at.isoformat(),
+        },
+        now=now,
+        on_date=swim.on_date,
+    )
 
 
 def _accepted(session: Session, buddy_id: UUID, caller: UUID) -> SwimBuddy:

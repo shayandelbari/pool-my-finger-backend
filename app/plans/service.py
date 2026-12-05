@@ -338,6 +338,10 @@ def _write_event(
 
 
 def _remove(session: Session, row: ScheduledSwim) -> None:
+    from app.notices.service import resolve_swim_invites
+
+    # Its invites are deleted with it, so their notices stop asking.
+    resolve_swim_invites(session, row.id)
     for log in store.logs_of(session, row.id):
         log.scheduled_swim_id = None
     session.flush()

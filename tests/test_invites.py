@@ -238,9 +238,9 @@ def test_the_organizer_cancelling_leaves_the_group_and_tells_the_others(signed_i
     assert cancelled.status_code == 204
     assert ben.json()["items"][0]["id"] == bens_swim
     assert ben.json()["items"][0]["swimming_with"] == []
-    assert notices.json()["items"][0]["kind"] == "swim_buddy_left"
-    assert notices.json()["items"][0]["swim_id"] == bens_swim
-    assert notices.json()["items"][0]["data"]["username"] == "ada"
+    left = [item for item in notices.json()["items"] if item["kind"] == "swim_buddy_left"]
+    assert left[0]["swim_id"] == bens_swim
+    assert left[0]["data"]["username"] == "ada"
     assert signed_in.exec(select(func.count()).select_from(SwimGroup)).one() == 0
 
 
@@ -257,3 +257,70 @@ def test_changing_your_own_time_leaves_the_group(signed_in: Session):
     assert moved.status_code == 200
     assert moved.json()["swimming_with"] == []
     assert notices.json()["items"][0]["kind"] == "swim_buddy_left"
+
+
+# Question notices (2026-12-05): an invite asks the invitee until it's answered or gone.
+
+
+def _invite(session: Session) -> tuple[str, str]:
+    buddy_id = _buddies()
+    _plan(session)
+    sent = client.post(
+        f"/v1/me/planned-swims/{SWIM_ID}/invites",
+        headers=bearer(),
+        json={"swim_buddy_ids": [buddy_id]},
+    )
+    return buddy_id, sent.json()[0]["id"]
+
+
+def _invite_notices(user_id: UUID = BEN_ID) -> list[dict]:
+    items = client.get("/v1/me/notifications", headers=bearer(user_id)).json()["items"]
+    return [item for item in items if item["kind"] == "swim_invite"]
+
+
+def test_an_invite_asks_the_invitee_once(signed_in: Session):
+    buddy_id, invite_id = _invite(signed_in)
+    client.post(
+        f"/v1/me/planned-swims/{SWIM_ID}/invites",
+        headers=bearer(),
+        json={"swim_buddy_ids": [buddy_id]},
+    )
+
+    notices = _invite_notices()
+
+    assert len(notices) == 1
+    assert notices[0]["data"]["invite_id"] == invite_id
+    assert notices[0]["data"]["username"] == "ada"
+    assert notices[0]["data"]["display_name"] == "Ada"
+    assert notices[0]["data"]["pool_name"]
+    assert notices[0]["swim_id"] is None
+    assert notices[0]["on_date"] == "2026-11-30"
+    assert notices[0]["message"].startswith("Ada invited you to swim at ")
+    assert notices[0]["resolved_at"] is None
+    assert _invite_notices(USER_ID) == []
+
+
+def test_accepting_or_declining_an_invite_resolves_its_notice(signed_in: Session):
+    _buddy_id, invite_id = _invite(signed_in)
+    client.post(f"/v1/me/planned-swims/invites/{invite_id}/decline", headers=bearer(BEN_ID))
+
+    assert _invite_notices()[0]["resolved_at"] is not None
+
+
+def test_an_accepted_invite_resolves_its_notice(signed_in: Session):
+    _buddy_id, invite_id = _invite(signed_in)
+    client.post(f"/v1/me/planned-swims/invites/{invite_id}/accept", headers=bearer(BEN_ID))
+
+    assert _invite_notices()[0]["resolved_at"] is not None
+
+
+def test_a_cancelled_swim_resolves_the_invite_notice(signed_in: Session):
+    buddy_id, _invite_id = _invite(signed_in)
+    client.delete(f"/v1/me/planned-swims/{SWIM_ID}", headers=bearer())
+    assert _invite_notices()[0]["resolved_at"] is not None
+
+
+def test_blocking_resolves_the_invite_notice(signed_in: Session):
+    buddy_id, _invite_id = _invite(signed_in)
+    client.post(f"/v1/me/buddies/{buddy_id}/block", headers=bearer())
+    assert _invite_notices()[0]["resolved_at"] is not None
