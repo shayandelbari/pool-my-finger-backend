@@ -202,3 +202,56 @@ def test_removing_a_connection_is_204_when_it_is_already_gone(signed_in: Session
     assert twice.status_code == 204
     assert duplicate.status_code == 409
     assert duplicate.json()["code"] == "already_buddies"
+
+
+# Question notices (2026-12-05): a request asks the other person until it's answered or gone.
+
+
+def _request_notices(user_id: UUID = BEN_ID) -> list[dict]:
+    items = client.get("/v1/me/notifications", headers=bearer(user_id)).json()["items"]
+    return [item for item in items if item["kind"] == "buddy_request"]
+
+
+def test_a_request_asks_the_other_person(signed_in: Session):
+    created = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+
+    notices = _request_notices()
+
+    assert len(notices) == 1
+    assert notices[0]["data"] == {
+        "buddy_id": created.json()["id"],
+        "username": "ada",
+        "display_name": "Ada",
+    }
+    assert notices[0]["message"] == "Ada wants to be your Swim Buddy."
+    assert notices[0]["swim_id"] is None
+    assert notices[0]["resolved_at"] is None
+    assert _request_notices(USER_ID) == []
+
+
+@pytest.mark.parametrize("answer", ["accept", "decline", "block"])
+def test_answering_a_request_resolves_its_notice(signed_in: Session, answer: str):
+    created = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    client.post(f"/v1/me/buddies/{created.json()['id']}/{answer}", headers=bearer(BEN_ID))
+
+    assert _request_notices()[0]["resolved_at"] is not None
+
+
+def test_asking_back_or_withdrawing_resolves_the_notice(signed_in: Session):
+    client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    client.post("/v1/me/buddies", headers=bearer(BEN_ID), json={"username": "ada"})
+    assert _request_notices()[0]["resolved_at"] is not None
+
+    created = client.post("/v1/me/buddies", headers=bearer(CARA_ID), json={"username": "dan"})
+    client.delete(f"/v1/me/buddies/{created.json()['id']}", headers=bearer(CARA_ID))
+    assert _request_notices(DAN_ID)[0]["resolved_at"] is not None
+
+
+def test_a_request_to_someone_who_blocked_you_asks_nothing(signed_in: Session):
+    created = client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+    buddy_id = created.json()["id"]
+    client.post(f"/v1/me/buddies/{buddy_id}/block", headers=bearer(BEN_ID))
+    client.delete(f"/v1/me/buddies/{buddy_id}", headers=bearer())
+    client.post("/v1/me/buddies", headers=bearer(), json={"username": "ben"})
+
+    assert all(notice["resolved_at"] is not None for notice in _request_notices())

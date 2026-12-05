@@ -98,7 +98,7 @@ classDiagram
 | SwimGroup | `swim_group` | built | id (UUID made by the backend), slot, onDate; the people swimming together in that session, each through a ScheduledSwimPart |
 | SwimBuddy | `swim_buddy` | built | id (UUID made by the backend), userLow, userHigh (the pair in a fixed order, userLow < userHigh, plain unique), requestedBy, blockedBy?, status (pending / accepted / declined / blocked), declinedCount, createdAt, requestedAt, respondedAt?; one row per pair |
 | ScheduledSwimInvite (was SwimInvite) | `scheduled_swim_invite` | built | id (UUID made by the backend), swim (the inviter's own ScheduledSwim), swimBuddy (the connection to the invitee), status (invited / accepted / declined), createdAt, respondedAt?; unique (swim, swimBuddy) |
-| Notification | `notification` | built | id (UUID made by the backend), profile, kind, swim?, onDate?, message, cityText?, checkedAt?, data? (JSON, by kind), createdAt, readAt?, resolvedAt?; at most one unresolved notice per (swim, kind) |
+| Notification | `notification` | built | id (UUID made by the backend), profile, kind, swim?, onDate?, message, cityText?, checkedAt?, data? (JSON, by kind), createdAt, readAt?, resolvedAt?; at most one unresolved notice per (swim, kind); invite and buddy request notices (`swim_invite`, `buddy_request`, proposed 2026-12-05) have no swim and name their invite or request in data, one open notice each |
 
 ```mermaid
 classDiagram
