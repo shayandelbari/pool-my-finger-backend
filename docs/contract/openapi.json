@@ -1322,7 +1322,7 @@
           "notifications"
         ],
         "summary": "Get Notices",
-        "description": "The caller's notices, newest first, one page.",
+        "description": "The caller's notices, newest first, one page.\n\nAn invite to a swim that is already over is closed here (resolved and read).",
         "operationId": "get_notices_v1_me_notifications_get",
         "security": [
           {
@@ -3151,6 +3151,10 @@
             "type": "integer",
             "title": "Distance Meters"
           },
+          "health_kit_meters": {
+            "type": "integer",
+            "title": "Health Kit Meters"
+          },
           "is_me": {
             "type": "boolean",
             "title": "Is Me"
@@ -3161,6 +3165,7 @@
           "rank",
           "name",
           "distance_meters",
+          "health_kit_meters",
           "is_me"
         ],
         "title": "LeaderboardRow"

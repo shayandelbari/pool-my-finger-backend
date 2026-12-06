@@ -3,6 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
+import sqlalchemy as sa
 from sqlmodel import Session, col, func, select
 
 from app.models.user.profile import Profile
@@ -27,18 +28,21 @@ def week_totals(
     *,
     public: bool,
     profile_ids: list[UUID] | None = None,
-) -> list[tuple[Profile, int]]:
-    """Apple Health meters per opted-in profile for swims started in [start, end).
+) -> list[tuple[Profile, int, int]]:
+    """Meters per opted-in profile for swims started in [start, end): (profile, total,
+    Apple Health part).
 
-    Only totals above 0 come back. `public` picks the public opt-in; otherwise the
-    Swim Buddies opt-in, limited to `profile_ids`.
+    The public board counts Apple Health swims only, so both numbers are the same. The
+    Swim Buddies board counts every logged swim (decided 2026-12-05), and the Apple Health
+    part says whether the whole week is verified. Only totals above 0 come back. `public`
+    picks the public opt-in; otherwise the Swim Buddies opt-in, limited to `profile_ids`.
     """
     total = func.sum(SwimSession.total_meters)
+    health = func.sum(sa.case((col(SwimSession.is_health_kit), SwimSession.total_meters), else_=0))
     statement = (
-        select(Profile, total)
+        select(Profile, total, health)
         .join(SwimSession, col(SwimSession.profile_id) == col(Profile.id))
         .where(
-            col(SwimSession.is_health_kit),
             col(SwimSession.started_at) >= start,
             col(SwimSession.started_at) < end,
         )
@@ -46,9 +50,14 @@ def week_totals(
         .having(total > 0)
     )
     if public:
-        statement = statement.where(col(Profile.on_public_leaderboard))
+        statement = statement.where(
+            col(SwimSession.is_health_kit), col(Profile.on_public_leaderboard)
+        )
     else:
         statement = statement.where(
             col(Profile.on_leaderboards), col(Profile.id).in_(profile_ids or [])
         )
-    return [(profile, int(meters)) for profile, meters in session.exec(statement)]
+    return [
+        (profile, int(meters), int(health_meters or 0))
+        for profile, meters, health_meters in session.exec(statement)
+    ]

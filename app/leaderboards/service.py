@@ -33,8 +33,8 @@ def read_board(session: Session, user: AuthUser, board: Board, *, now: datetime)
         totals = store.week_totals(session, start, end, public=False, profile_ids=ids)
         rows = ranked(
             [
-                Standing(person.id, person.display_name or person.username, meters)
-                for person, meters in totals
+                Standing(person.id, person.display_name or person.username, meters, health)
+                for person, meters, health in totals
             ]
         )
         return LeaderboardOut(
@@ -47,7 +47,9 @@ def read_board(session: Session, user: AuthUser, board: Board, *, now: datetime)
     if not profile.on_public_leaderboard:
         raise APIError(409, "not_on_board", "Turn on the public leaderboard first.")
     totals = store.week_totals(session, start, end, public=True)
-    rows = ranked([Standing(person.id, person.username, meters) for person, meters in totals])
+    rows = ranked(
+        [Standing(person.id, person.username, meters, health) for person, meters, health in totals]
+    )
     top = rows[:PUBLIC_BOARD_SIZE]
     mine = next((row for row in rows if row.standing.profile_id == profile.id), None)
     in_top = mine is not None and any(row.standing.profile_id == profile.id for row in top)
@@ -71,5 +73,6 @@ def _row(row: Ranked, viewer: UUID) -> LeaderboardRow:
         rank=row.rank,
         name=row.standing.name,
         distance_meters=row.standing.distance_meters,
+        health_kit_meters=row.standing.health_kit_meters,
         is_me=row.standing.profile_id == viewer,
     )

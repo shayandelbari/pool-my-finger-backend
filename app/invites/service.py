@@ -40,6 +40,8 @@ def list_invites(session: Session, user: AuthUser, *, now: datetime) -> list[Inv
         buddy = store.get_buddy(session, invite.swim_buddy_id)
         if swim is None or buddy is None or _invitee(buddy, swim) != user.id:
             continue
+        if as_utc(swim.ends_at) <= as_utc(now):
+            continue  # the swim is over: nobody can still accept it
         shown.append(_out(session, invite, swim, now))
     return shown
 
@@ -184,6 +186,7 @@ def _ask_invitee(
         data={
             "username": username,
             "display_name": display_name,
+            "pool_id": shown.pool_id,
             "pool_name": shown.pool_name,
             "starts_at": shown.starts_at.isoformat(),
             "ends_at": shown.ends_at.isoformat(),

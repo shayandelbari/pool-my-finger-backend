@@ -135,14 +135,14 @@ def test_an_unknown_board_is_a_validation_error(signed_in: Session):
     assert response.status_code == 422
 
 
-def test_the_buddies_board_counts_apple_health_swims_of_opted_in_buddies(signed_in: Session):
+def test_the_buddies_board_counts_every_swim_of_opted_in_buddies(signed_in: Session):
     _opt_in(signed_in, USER_ID, BEN_ID, DAN_ID, EVE_ID, buddies=True)
     _buddies(signed_in, USER_ID, BEN_ID)
     _buddies(signed_in, USER_ID, CARA_ID)  # accepted, but Cara hasn't opted in
     _buddies(signed_in, USER_ID, DAN_ID, BuddyStatus.PENDING)
     _buddies(signed_in, USER_ID, EVE_ID)  # opted in, no swims this week
     _swim(signed_in, USER_ID, 1500)
-    _swim(signed_in, USER_ID, 5000, health=False)  # logged by hand: doesn't count
+    _swim(signed_in, USER_ID, 5000, health=False)  # logged by hand: counts here (2026-12-05)
     _swim(signed_in, BEN_ID, 2000)
     _swim(signed_in, BEN_ID, 3000, when=LAST_WEEK)
     _swim(signed_in, CARA_ID, 3000)
@@ -154,9 +154,23 @@ def test_the_buddies_board_counts_apple_health_swims_of_opted_in_buddies(signed_
     assert response.status_code == 200
     assert body["board"] == "buddies"
     assert body["week_start"] == "2026-11-30"
-    assert _rows(response) == [(1, "Ben", 2000), (2, "Ada", 1500)]
-    assert [row["is_me"] for row in body["entries"]] == [False, True]
+    assert _rows(response) == [(1, "Ada", 6500), (2, "Ben", 2000)]
+    assert [row["is_me"] for row in body["entries"]] == [True, False]
+    # Ada's week mixes hand-logged and Apple Health swims; Ben's is all Apple Health.
+    assert [row["health_kit_meters"] for row in body["entries"]] == [1500, 2000]
     assert body["me"] is None
+
+
+def test_the_public_board_counts_only_apple_health_swims(signed_in: Session):
+    _opt_in(signed_in, USER_ID, BEN_ID, public=True)
+    _swim(signed_in, USER_ID, 1500)
+    _swim(signed_in, USER_ID, 5000, health=False)
+    _swim(signed_in, BEN_ID, 3000, health=False)  # only hand-logged: not on the board
+
+    response = client.get("/v1/me/leaderboards/public", headers=bearer())
+
+    assert _rows(response) == [(1, "ada", 1500)]
+    assert response.json()["entries"][0]["health_kit_meters"] == 1500
 
 
 def test_equal_distances_share_a_rank_and_are_listed_by_name(signed_in: Session):

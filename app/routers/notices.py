@@ -23,11 +23,17 @@ def notice_now() -> datetime:
 def get_notices(
     user: CurrentUserDep,
     session: SessionDep,
+    now: Annotated[datetime, Depends(notice_now)],
     cursor: Annotated[str | None, Query()] = None,
 ) -> Page[NoticeOut]:
-    """The caller's notices, newest first, one page."""
+    """The caller's notices, newest first, one page.
+
+    An invite to a swim that is already over is closed here (resolved and read).
+    """
     _ = cursor
-    return list_notices(session, user)
+    page = list_notices(session, user, now=now)
+    session.commit()
+    return page
 
 
 @router.post("/read", status_code=204)
