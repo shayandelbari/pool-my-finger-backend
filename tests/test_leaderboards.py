@@ -240,5 +240,6 @@ def test_the_public_board_lists_the_top_rows_and_your_own_row_below_them(signed_
         "rank": PUBLIC_BOARD_SIZE + 2,
         "name": "ada",
         "distance_meters": 100,
+        "health_kit_meters": 100,  # the public board counts Apple Health swims only
         "is_me": True,
     }
