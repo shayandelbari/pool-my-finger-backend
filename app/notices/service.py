@@ -5,7 +5,8 @@ that answers it (accept, decline, block) or that makes it go away (a withdrawn i
 a deleted swim, a removed request).
 """
 
-from datetime import date, datetime
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,13 +26,45 @@ INVITE_REF = "invite_id"
 BUDDY_REF = "buddy_id"
 
 
-def list_notices(session: Session, user: AuthUser) -> Page[NoticeOut]:
+def list_notices(
+    session: Session, user: AuthUser, *, now: datetime | None = None
+) -> Page[NoticeOut]:
     rows = session.exec(
         select(Notification)
         .where(Notification.profile_id == user.id)
         .order_by(col(Notification.created_at).desc())
     ).all()
+    _expire_past_invites(session, rows, now or utc_now())
     return Page(items=[_out(row) for row in rows])
+
+
+def _expire_past_invites(session: Session, rows: Sequence[Notification], now: datetime) -> None:
+    """Close the invite notices for swims that are over: nobody can still accept them.
+
+    They are resolved and read, so they leave Home without the invitee doing anything.
+    """
+    changed = False
+    for row in rows:
+        if row.kind != SWIM_INVITE or row.resolved_at is not None:
+            continue
+        ends = _parse_time((row.data or {}).get("ends_at"))
+        if ends is not None and ends <= now:
+            row.resolved_at = now
+            if row.read_at is None:
+                row.read_at = now
+            changed = True
+    if changed:
+        session.flush()
+
+
+def _parse_time(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
 def mark_read(session: Session, user: AuthUser, ids: list[UUID], *, now: datetime) -> None:

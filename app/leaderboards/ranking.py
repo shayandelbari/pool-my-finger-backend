@@ -11,6 +11,8 @@ class Standing:
     profile_id: UUID
     name: str
     distance_meters: int
+    # The part of the distance from Apple Health swims (all of it on the public board).
+    health_kit_meters: int = 0
 
 
 @dataclass(frozen=True)

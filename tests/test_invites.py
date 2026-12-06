@@ -17,6 +17,7 @@ from app.models.user.scheduled_swim_invite import ScheduledSwimInvite
 from app.models.user.scheduled_swim_part import ScheduledSwimPart
 from app.models.user.swim_group import SwimGroup
 from app.routers.invites import invite_now
+from app.routers.notices import notice_now
 from app.routers.plans import plan_now
 from tests.jwt_helpers import USER_ID, FakeKeySource, make_token, make_verifier, new_private_key
 from tests.models.test_user_models import add_auth_user
@@ -33,6 +34,7 @@ def signed_in(session: Session):
     app.dependency_overrides[get_session] = _same(session)
     app.dependency_overrides[invite_now] = lambda: NOW
     app.dependency_overrides[plan_now] = lambda: NOW
+    app.dependency_overrides[notice_now] = lambda: NOW
     add_auth_user(session, USER_ID)
     add_auth_user(session, BEN_ID)
     session.add(Profile(id=USER_ID, username="ada", display_name="Ada", timezone="America/Toronto"))
@@ -293,6 +295,7 @@ def test_an_invite_asks_the_invitee_once(signed_in: Session):
     assert notices[0]["data"]["username"] == "ada"
     assert notices[0]["data"]["display_name"] == "Ada"
     assert notices[0]["data"]["pool_name"]
+    assert isinstance(notices[0]["data"]["pool_id"], int)
     assert notices[0]["swim_id"] is None
     assert notices[0]["on_date"] == "2026-11-30"
     assert notices[0]["message"].startswith("Ada invited you to swim at ")
@@ -324,3 +327,23 @@ def test_blocking_resolves_the_invite_notice(signed_in: Session):
     buddy_id, _invite_id = _invite(signed_in)
     client.post(f"/v1/me/buddies/{buddy_id}/block", headers=bearer())
     assert _invite_notices()[0]["resolved_at"] is not None
+
+
+def test_an_invite_to_a_swim_that_is_over_closes_by_itself(signed_in: Session):
+    _buddy_id, _invite_id = _invite(signed_in)
+    assert _invite_notices()[0]["resolved_at"] is None
+
+    app.dependency_overrides[notice_now] = lambda: NOW + timedelta(days=1)
+    notice = _invite_notices()[0]
+
+    assert notice["resolved_at"] is not None
+    assert notice["read_at"] is not None
+
+
+def test_the_invites_list_leaves_out_swims_that_are_over(signed_in: Session):
+    _buddy_id, _invite_id = _invite(signed_in)
+    assert len(client.get("/v1/me/planned-swims/invites", headers=bearer(BEN_ID)).json()) == 1
+
+    app.dependency_overrides[invite_now] = lambda: NOW + timedelta(days=1)
+
+    assert client.get("/v1/me/planned-swims/invites", headers=bearer(BEN_ID)).json() == []

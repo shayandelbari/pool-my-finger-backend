@@ -15,7 +15,11 @@ class LeaderboardRow(BaseModel):
     rank: int
     # Buddies board: the display name, or the username. Public board: the username.
     name: str
+    # Buddies board: every logged swim. Public board: Apple Health swims only.
     distance_meters: int
+    # The part of `distance_meters` from Apple Health swims. Equal to it on the public
+    # board; on the buddies board the app marks the row verified when they're equal.
+    health_kit_meters: int
     is_me: bool
 
 
