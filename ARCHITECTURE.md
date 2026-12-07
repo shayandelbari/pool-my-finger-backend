@@ -250,18 +250,27 @@ is fetched in full once (no conditional request), so it gets parsed again.
 
 ### Scheduled runs (GitHub Actions)
 
-Three workflows in `.github/workflows/`:
+Workflows in `.github/workflows/`:
 
 | Workflow | When | What |
 |---|---|---|
 | `ci.yml` | Every push and pull request | `ruff format --check`, `ruff check`, `pytest`. No secrets, so database tests skip. |
 | `scraper.yml` | Every hour at minute 17, and by hand | `discover`, `check --minutes 20`, then `import` (also after a check that stopped early, so fetched pages aren't wasted) |
 | `llm-worker.yml` | After each scraper run (`workflow_run`), daily at 08:11 UTC (after Gemini's midnight-Pacific reset), and by hand | `work --minutes 12`, then `status` |
+| `deploy.yml` | After `ci.yml` passes on a push to `master` (`workflow_run`), and by hand | `flyctl deploy --remote-only`; Fly's `release_command` migrates the production database before the new version goes live. Skipped when a newer commit is already on `master`. |
 
 The notes of a changed page reach the catalog at the next scraper run's `import`, within
 the hour. Each workflow has a `concurrency` group so two runs never overlap, a time
 budget, and `workflow_dispatch` for manual runs. The hourly database activity also keeps
 the Supabase free project from being paused for inactivity.
+
+**The scheduled workflows check the database first.** They run `master`'s code, but the
+production database is only migrated by the deploy, a few minutes later (or never, if
+the deploy fails). Each one starts with `python -m app.core.schema`: while the database
+isn't at the code's Alembic heads, the run skips its other steps and leaves a "Run
+skipped" warning that says which revision each side is at. The overdue check in
+`/health/scraper` shows skips that last. (On 2026-12-07 the import failed on the missing
+`swim_slot.lanes`: nothing deployed `master` after the migrations merged.)
 
 Things that come with GitHub's scheduler:
 
@@ -272,7 +281,8 @@ Things that come with GitHub's scheduler:
   minute 0, and why "overdue" allows three missed runs.
 - Secrets (repository Settings > Secrets and variables > Actions): `DB_HOST`, `DB_USER`,
   `DB_PASSWORD` (the Supabase **session pooler**, the same values as `.env`; the direct
-  host is IPv6-only and runners use IPv4), and `GEMINI_API_KEY_SCRAPER` for the worker.
+  host is IPv6-only and runners use IPv4), `GEMINI_API_KEY_SCRAPER` for the worker, and
+  `FLY_API_TOKEN` for the deploy (`fly tokens create deploy -a flowt`).
 
 ## Re-check policy (`next_check_at`)
 

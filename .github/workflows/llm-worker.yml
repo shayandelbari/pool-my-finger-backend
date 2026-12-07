@@ -34,8 +34,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      - name: Skip the run while the database is behind the code
+        id: schema # until Fly deploys this version and migrates it (app/core/schema.py)
+        run: uv run python -m app.core.schema
       - name: Run queued jobs
+        if: steps.schema.outputs.current == 'true'
         run: uv run python -m app.llm work --minutes 12
       - name: Queue and quota after the run
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.schema.outputs.current == 'true' }}
         run: uv run python -m app.llm status
