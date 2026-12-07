@@ -1,0 +1,57 @@
+# Deploy the API to Fly.io once CI has passed on a push to master. fly.toml's
+# release_command migrates the production database before the new version goes live, so
+# the scheduled workflows (which run master's code) are only ahead of the database for the
+# few minutes CI and the deploy take; app/core/schema.py makes them skip those runs.
+#
+# Needs the FLY_API_TOKEN secret: `fly tokens create deploy -a flowt`, then repository
+# Settings > Secrets and variables > Actions.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch: # "Run workflow" button: deploy master as it is now
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy # one deploy at a time; a newer one waits for the running one
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Only a push whose CI passed (a pull request from master would also match `branches`).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SHA }}
+      # CI of an older push can finish after a newer one was pushed; deploying it would
+      # roll the API back. The newer push's own CI deploys it instead.
+      - name: Deploy only the latest commit on master
+        id: latest
+        run: |
+          tip=$(git ls-remote origin refs/heads/master | cut -f1)
+          if [ "$tip" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::$SHA is no longer the tip of master ($tip)."
+          fi
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.latest.outputs.deploy == 'true'
+      - name: Deploy (migrates the database first, through fly.toml's release_command)
+        if: steps.latest.outputs.deploy == 'true'
+        run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

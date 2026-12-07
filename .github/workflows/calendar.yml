@@ -39,8 +39,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      - name: Skip the run while the database is behind the code
+        id: schema # until Fly deploys this version and migrates it (app/core/schema.py)
+        run: uv run python -m app.core.schema
       - name: Retry queued Google Calendar writes
+        if: steps.schema.outputs.current == 'true'
         run: uv run python -m app.calendar retry
       - name: Read events users deleted or moved in Google Calendar
-        if: ${{ !cancelled() }} # also after a failed retry: sync doesn't depend on it
+        if: ${{ !cancelled() && steps.schema.outputs.current == 'true' }} # also after a failed retry: sync doesn't depend on it
         run: uv run python -m app.calendar sync

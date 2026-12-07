@@ -38,10 +38,15 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      - name: Skip the run while the database is behind the code
+        id: schema # until Fly deploys this version and migrates it (app/core/schema.py)
+        run: uv run python -m app.core.schema
       - name: Match the targets to the seed list
+        if: steps.schema.outputs.current == 'true'
         run: uv run python -m app.scraper discover
       - name: Check due pages
+        if: steps.schema.outputs.current == 'true'
         run: uv run python -m app.scraper check --minutes 20
       - name: Import changed pages and model-read notes
-        if: ${{ !cancelled() }} # also after a check that stopped early: keep what it fetched
+        if: ${{ !cancelled() && steps.schema.outputs.current == 'true' }} # also after a check that stopped early: keep what it fetched
         run: uv run python -m app.scraper import # also marks the events of affected swims
